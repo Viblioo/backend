@@ -1,6 +1,6 @@
 package com.revibe.backend.infrastructure.adapters.input.rest.dto;
 
-import com.revibe.backend.application.ports.input.UserSettingsView;
+import com.revibe.backend.application.ports.input.user.UserSettingsView;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.Map;
 

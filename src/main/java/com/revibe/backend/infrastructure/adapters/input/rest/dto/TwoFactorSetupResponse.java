@@ -1,6 +1,6 @@
 package com.revibe.backend.infrastructure.adapters.input.rest.dto;
 
-import com.revibe.backend.application.ports.input.TwoFactorSetup;
+import com.revibe.backend.application.ports.input.auth.TwoFactorSetup;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 public record TwoFactorSetupResponse(

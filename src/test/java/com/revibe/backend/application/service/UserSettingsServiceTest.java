@@ -7,9 +7,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.revibe.backend.application.ports.input.UpdateSettingsCommand;
-import com.revibe.backend.application.ports.output.TwoFactorRepositoryPort;
-import com.revibe.backend.application.ports.output.UserSettingsRepositoryPort;
+import com.revibe.backend.application.ports.input.user.UpdateSettingsCommand;
+import com.revibe.backend.application.ports.output.security.TwoFactorRepositoryPort;
+import com.revibe.backend.application.ports.output.user.UserSettingsRepositoryPort;
+import com.revibe.backend.application.service.user.UserSettingsService;
 import com.revibe.backend.domain.exception.InvalidUserDataException;
 import com.revibe.backend.domain.model.TwoFactor;
 import com.revibe.backend.domain.model.UserSettings;

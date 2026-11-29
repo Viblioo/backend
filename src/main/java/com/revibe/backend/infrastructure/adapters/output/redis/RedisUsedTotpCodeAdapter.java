@@ -1,6 +1,6 @@
 package com.revibe.backend.infrastructure.adapters.output.redis;
 
-import com.revibe.backend.application.ports.output.UsedTotpCodePort;
+import com.revibe.backend.application.ports.output.security.UsedTotpCodePort;
 import java.time.Duration;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;

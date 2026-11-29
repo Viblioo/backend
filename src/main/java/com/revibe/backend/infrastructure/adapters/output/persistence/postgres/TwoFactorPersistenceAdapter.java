@@ -1,6 +1,6 @@
 package com.revibe.backend.infrastructure.adapters.output.persistence.postgres;
 
-import com.revibe.backend.application.ports.output.TwoFactorRepositoryPort;
+import com.revibe.backend.application.ports.output.security.TwoFactorRepositoryPort;
 import com.revibe.backend.domain.model.TwoFactor;
 import com.revibe.backend.infrastructure.adapters.output.persistence.postgres.entity.TwoFactorEntity;
 import com.revibe.backend.infrastructure.adapters.output.persistence.postgres.repository.TwoFactorJpaRepository;

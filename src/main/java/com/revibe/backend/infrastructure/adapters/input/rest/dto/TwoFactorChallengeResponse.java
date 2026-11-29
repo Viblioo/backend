@@ -1,6 +1,6 @@
 package com.revibe.backend.infrastructure.adapters.input.rest.dto;
 
-import com.revibe.backend.application.ports.input.TwoFactorChallenge;
+import com.revibe.backend.application.ports.input.auth.TwoFactorChallenge;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /** Respuesta 202 de POST /api/v1/auth/login cuando el usuario tiene la 2FA activada. */

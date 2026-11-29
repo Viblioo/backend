@@ -1,10 +1,10 @@
 package com.revibe.backend.infrastructure.adapters.input.rest;
 
-import com.revibe.backend.application.ports.input.ChangePasswordCommand;
-import com.revibe.backend.application.ports.input.ChangePasswordUseCase;
-import com.revibe.backend.application.ports.input.ChangeVisibilityCommand;
-import com.revibe.backend.application.ports.input.ChangeVisibilityUseCase;
-import com.revibe.backend.application.ports.input.GetCurrentUserUseCase;
+import com.revibe.backend.application.ports.input.auth.ChangePasswordCommand;
+import com.revibe.backend.application.ports.input.auth.ChangePasswordUseCase;
+import com.revibe.backend.application.ports.input.user.ChangeVisibilityCommand;
+import com.revibe.backend.application.ports.input.user.ChangeVisibilityUseCase;
+import com.revibe.backend.application.ports.input.user.GetCurrentUserUseCase;
 import com.revibe.backend.infrastructure.adapters.input.rest.dto.ChangePasswordRequest;
 import com.revibe.backend.infrastructure.adapters.input.rest.dto.ChangeVisibilityRequest;
 import com.revibe.backend.infrastructure.adapters.input.rest.dto.UserResponse;

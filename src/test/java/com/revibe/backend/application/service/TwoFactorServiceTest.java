@@ -1,6 +1,6 @@
 package com.revibe.backend.application.service;
 
-import static com.revibe.backend.application.ports.output.RateLimit.TWO_FACTOR_FAILURES_PER_USER;
+import static com.revibe.backend.application.ports.output.security.RateLimit.TWO_FACTOR_FAILURES_PER_USER;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -9,10 +9,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.revibe.backend.application.ports.output.RateLimiterPort;
-import com.revibe.backend.application.ports.output.TotpPort;
-import com.revibe.backend.application.ports.output.TwoFactorRepositoryPort;
-import com.revibe.backend.application.ports.output.UserRepositoryPort;
+import com.revibe.backend.application.ports.output.security.RateLimiterPort;
+import com.revibe.backend.application.ports.output.security.TotpPort;
+import com.revibe.backend.application.ports.output.security.TwoFactorRepositoryPort;
+import com.revibe.backend.application.ports.output.user.UserRepositoryPort;
+import com.revibe.backend.application.service.auth.TwoFactorCodeChecker;
+import com.revibe.backend.application.service.auth.TwoFactorService;
 import com.revibe.backend.domain.exception.InvalidTwoFactorStateException;
 import com.revibe.backend.domain.exception.InvalidUserDataException;
 import com.revibe.backend.domain.exception.TooManyRequestsException;

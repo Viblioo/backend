@@ -1,6 +1,6 @@
 package com.revibe.backend.infrastructure.adapters.input.rest;
 
-import com.revibe.backend.application.ports.input.TwoFactorUseCase;
+import com.revibe.backend.application.ports.input.auth.TwoFactorUseCase;
 import com.revibe.backend.infrastructure.adapters.input.rest.dto.TwoFactorCodeRequest;
 import com.revibe.backend.infrastructure.adapters.input.rest.dto.TwoFactorSetupResponse;
 import io.swagger.v3.oas.annotations.Operation;

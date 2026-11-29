@@ -1,6 +1,6 @@
 package com.revibe.backend.infrastructure.adapters.output.persistence.postgres;
 
-import com.revibe.backend.application.ports.output.UserSettingsRepositoryPort;
+import com.revibe.backend.application.ports.output.user.UserSettingsRepositoryPort;
 import com.revibe.backend.domain.model.UserSettings;
 import com.revibe.backend.infrastructure.adapters.output.persistence.postgres.entity.UserSettingsEntity;
 import com.revibe.backend.infrastructure.adapters.output.persistence.postgres.repository.UserSettingsJpaRepository;

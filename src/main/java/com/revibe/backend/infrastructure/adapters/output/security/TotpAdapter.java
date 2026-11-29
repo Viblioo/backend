@@ -1,6 +1,6 @@
 package com.revibe.backend.infrastructure.adapters.output.security;
 
-import com.revibe.backend.application.ports.output.TotpPort;
+import com.revibe.backend.application.ports.output.security.TotpPort;
 import java.net.URLEncoder;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;

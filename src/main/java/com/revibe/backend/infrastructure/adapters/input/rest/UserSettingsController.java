@@ -1,7 +1,7 @@
 package com.revibe.backend.infrastructure.adapters.input.rest;
 
-import com.revibe.backend.application.ports.input.UpdateSettingsCommand;
-import com.revibe.backend.application.ports.input.UserSettingsUseCase;
+import com.revibe.backend.application.ports.input.user.UpdateSettingsCommand;
+import com.revibe.backend.application.ports.input.user.UserSettingsUseCase;
 import com.revibe.backend.infrastructure.adapters.input.rest.dto.SettingsResponse;
 import com.revibe.backend.infrastructure.adapters.input.rest.dto.UpdateSettingsRequest;
 import io.swagger.v3.oas.annotations.Operation;
