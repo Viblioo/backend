@@ -8,6 +8,7 @@ import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -21,12 +22,15 @@ import com.revibe.backend.application.ports.output.UserRepositoryPort;
 import com.revibe.backend.domain.model.User;
 import com.revibe.backend.domain.model.UserStatus;
 import com.revibe.backend.infrastructure.adapters.output.persistence.postgres.repository.UserJpaRepository;
+import com.revibe.backend.infrastructure.adapters.output.security.TotpAdapter;
 import com.revibe.backend.support.IntegrationTest;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.AfterEach;
@@ -69,6 +73,8 @@ class AuthFlowIntegrationTest extends IntegrationTest {
     private RateLimiterPort limiter;
     @Autowired
     private JdbcTemplate jdbc;
+    @Autowired
+    private TotpAdapter totp;
 
     private MockMvc mvc;
     private String ip;
@@ -93,6 +99,7 @@ class AuthFlowIntegrationTest extends IntegrationTest {
             sessions.revokeAll(id);
             limiter.reset(RateLimit.LOGIN_FAILURES_PER_ACCOUNT, id.toString());
             limiter.reset(RateLimit.CHANGE_PASSWORD_FAILURES_PER_USER, id.toString());
+            limiter.reset(RateLimit.TWO_FACTOR_FAILURES_PER_USER, id.toString());
             jdbc.update("DELETE FROM graph_outbox WHERE payload->>'userId' = ?", id.toString());
             userJpa.deleteById(id);
         }
@@ -228,6 +235,80 @@ class AuthFlowIntegrationTest extends IntegrationTest {
     void protectedEndpointsNeedAValidToken() throws Exception {
         me("token-inventado").andExpect(status().isUnauthorized());
         perform(post("/api/v1/auth/logout")).andExpect(status().isUnauthorized());
+        perform(get("/api/v1/users/me/settings")).andExpect(status().isUnauthorized());
+        perform(post("/api/v1/users/me/2fa/setup")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void settingsStartWithDefaultsAndPatchOnlyChangesWhatComes() throws Exception {
+        activeUser();
+        String session = token(login(username, PASSWORD));
+
+        perform(get("/api/v1/users/me/settings").header(HttpHeaders.AUTHORIZATION, "Bearer " + session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.language").value("es"))
+                .andExpect(jsonPath("$.notificationPrefs").isEmpty())
+                .andExpect(jsonPath("$.twoFactorEnabled").value(false));
+
+        patchSettings(session, "{\"language\":\"en\",\"notificationPrefs\":{\"chat\":false,\"expenses\":true}}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.language").value("en"));
+        patchSettings(session, "{\"notificationPrefs\":{\"expenses\":false}}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.language").value("en"))
+                .andExpect(jsonPath("$.notificationPrefs.chat").value(false))
+                .andExpect(jsonPath("$.notificationPrefs.expenses").value(false));
+
+        patchSettings(session, "{\"language\":\"español\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.language").exists());
+    }
+
+    @Test
+    void enableTwoFactorThenLoginAsksForTheCode() throws Exception {
+        activeUser();
+        String session = token(login(username, PASSWORD));
+
+        // Sin setup no hay nada que activar
+        enableTwoFactor(session, "123456").andExpect(status().isConflict());
+
+        String secret = field(perform(post("/api/v1/users/me/2fa/setup")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.otpauthUri").value(org.hamcrest.Matchers.startsWith("otpauth://totp/"))),
+                "secret");
+        // A medias: el login aún no pide código
+        login(username, PASSWORD).andExpect(status().isOk());
+
+        enableTwoFactor(session, wrongCode(secret))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.code").exists());
+        String enableCode = totp.codeAt(secret, Instant.now());
+        enableTwoFactor(session, enableCode).andExpect(status().isNoContent());
+        enableTwoFactor(session, enableCode).andExpect(status().isConflict());
+
+        // Activada: 202 con challengeToken y sin sesión
+        String challenge = field(login(username, PASSWORD)
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.twoFactorRequired").value(true))
+                .andExpect(jsonPath("$.token").doesNotExist()), "challengeToken");
+        me(challenge).andExpect(status().isUnauthorized()); // el challenge no es una sesión
+
+        loginTwoFactor(challenge, wrongCode(secret)).andExpect(status().isUnauthorized());
+        loginTwoFactor(challenge, enableCode).andExpect(status().isUnauthorized()); // código ya gastado
+
+        String newSession = token(loginTwoFactor(challenge, totp.codeAt(secret, Instant.now().plusSeconds(30))));
+        me(newSession).andExpect(status().isOk());
+        // El challenge es de un solo uso
+        loginTwoFactor(challenge, totp.codeAt(secret, Instant.now().minusSeconds(30)))
+                .andExpect(status().isUnauthorized());
+
+        perform(get("/api/v1/users/me/settings").header(HttpHeaders.AUTHORIZATION, "Bearer " + newSession))
+                .andExpect(jsonPath("$.twoFactorEnabled").value(true));
+        // El secreto se guarda cifrado
+        byte[] stored = jdbc.queryForObject("SELECT secret_enc FROM user_2fa WHERE user_id = ?", byte[].class,
+                createdUsers.getFirst());
+        assertThat(new String(stored, java.nio.charset.StandardCharsets.ISO_8859_1)).doesNotContain(secret);
     }
 
     // ---------------------------------------------------------------- helpers
@@ -273,9 +354,46 @@ class AuthFlowIntegrationTest extends IntegrationTest {
                         .formatted(email, code, newPassword)));
     }
 
-    @SuppressWarnings("unchecked")
+    private ResultActions patchSettings(String token, String body) throws Exception {
+        return perform(patch("/api/v1/users/me/settings")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body));
+    }
+
+    private ResultActions enableTwoFactor(String token, String code) throws Exception {
+        return perform(post("/api/v1/users/me/2fa/enable")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"code\":\"%s\"}".formatted(code)));
+    }
+
+    private ResultActions loginTwoFactor(String challenge, String code) throws Exception {
+        return perform(post("/api/v1/auth/login/2fa").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"challengeToken\":\"%s\",\"code\":\"%s\"}".formatted(challenge, code)));
+    }
+
+    /** Un código que no vale ahora ni en los intervalos vecinos. */
+    private String wrongCode(String secret) {
+        var now = Instant.now();
+        var valid = Set.of(totp.codeAt(secret, now.minusSeconds(60)), totp.codeAt(secret, now.minusSeconds(30)),
+                totp.codeAt(secret, now), totp.codeAt(secret, now.plusSeconds(30)),
+                totp.codeAt(secret, now.plusSeconds(60)));
+        for (int i = 0;; i++) {
+            String candidate = "%06d".formatted(i);
+            if (!valid.contains(candidate)) {
+                return candidate;
+            }
+        }
+    }
+
     private static String token(ResultActions login) throws Exception {
-        String body = login.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        return (String) JSON.readValue(body, Map.class).get("token");
+        return field(login.andExpect(status().isOk()), "token");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static String field(ResultActions response, String name) throws Exception {
+        String body = response.andReturn().getResponse().getContentAsString();
+        return (String) JSON.readValue(body, Map.class).get(name);
     }
 }

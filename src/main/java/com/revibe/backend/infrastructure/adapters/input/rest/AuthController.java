@@ -2,6 +2,7 @@ package com.revibe.backend.infrastructure.adapters.input.rest;
 
 import com.revibe.backend.application.ports.input.ActivateAccountUseCase;
 import com.revibe.backend.application.ports.input.LoginCommand;
+import com.revibe.backend.application.ports.input.LoginResult;
 import com.revibe.backend.application.ports.input.LoginUseCase;
 import com.revibe.backend.application.ports.input.LogoutUseCase;
 import com.revibe.backend.application.ports.input.PasswordResetUseCase;
@@ -9,18 +10,23 @@ import com.revibe.backend.application.ports.input.RegisterCommand;
 import com.revibe.backend.application.ports.input.RegisterUseCase;
 import com.revibe.backend.application.ports.input.ResendActivationUseCase;
 import com.revibe.backend.application.ports.input.ResetPasswordCommand;
+import com.revibe.backend.application.ports.input.TwoFactorChallenge;
+import com.revibe.backend.application.ports.input.TwoFactorLoginCommand;
 import com.revibe.backend.domain.exception.InvalidActivationCodeException;
 import com.revibe.backend.infrastructure.adapters.input.rest.dto.EmailRequest;
 import com.revibe.backend.infrastructure.adapters.input.rest.dto.LoginRequest;
 import com.revibe.backend.infrastructure.adapters.input.rest.dto.LoginResponse;
 import com.revibe.backend.infrastructure.adapters.input.rest.dto.RegisterRequest;
 import com.revibe.backend.infrastructure.adapters.input.rest.dto.ResetPasswordRequest;
+import com.revibe.backend.infrastructure.adapters.input.rest.dto.TwoFactorChallengeResponse;
+import com.revibe.backend.infrastructure.adapters.input.rest.dto.TwoFactorLoginRequest;
 import com.revibe.backend.infrastructure.adapters.input.rest.dto.UserResponse;
 import com.revibe.backend.infrastructure.adapters.input.rest.security.BearerToken;
 import com.revibe.backend.infrastructure.adapters.input.rest.security.ClientIp;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -90,19 +96,44 @@ public class AuthController {
         return ResponseEntity.status(HttpStatus.CREATED).body(UserResponse.from(result.user()));
     }
 
-    @Operation(summary = "Iniciar sesión", description = "Comprueba usuario (username o email) y contraseña y devuelve "
-            + "un token de sesión. La sesión caduca a los 30 días sin usarse: cada petición con el token reinicia ese plazo.")
-    @ApiResponse(responseCode = "200", description = "Sesión creada")
+    @Operation(summary = "Iniciar sesión", description = "Comprueba usuario (username o email) y contraseña.\n\n"
+            + "- Sin 2FA: **200** con el token de sesión. La sesión caduca a los 30 días sin usarse: cada petición con "
+            + "el token reinicia ese plazo.\n"
+            + "- Con 2FA activada: **202** con un `challengeToken` (no es una sesión). Hay que mandarlo junto con el "
+            + "código de la app a `POST /api/v1/auth/login/2fa` antes de que caduque (5 minutos).")
+    @ApiResponse(responseCode = "200", description = "Sesión creada", content = @Content(mediaType = "application/json", schema = @Schema(implementation = LoginResponse.class)))
+    @ApiResponse(responseCode = "202", description = "Contraseña correcta; falta el código 2FA", content = @Content(mediaType = "application/json", schema = @Schema(implementation = TwoFactorChallengeResponse.class)))
     @ApiResponse(responseCode = "400", description = "Faltan campos", content = @Content(mediaType = "application/problem+json"))
     @ApiResponse(responseCode = "401", description = "Usuario o contraseña incorrectos", content = @Content(mediaType = "application/problem+json"))
     @ApiResponse(responseCode = "403", description = "Cuenta sin activar o suspendida (campo status)", content = @Content(mediaType = "application/problem+json"))
     @ApiResponse(responseCode = "429", description = "Demasiados intentos fallidos con esta cuenta o desde esta IP (cabecera Retry-After en segundos)", content = @Content(mediaType = "application/problem+json"))
     @SecurityRequirements
     @PostMapping("/login")
-    public LoginResponse login(@Valid @RequestBody
+    public ResponseEntity<Object> login(@Valid @RequestBody
     LoginRequest request, HttpServletRequest http) {
-        var result = loginUseCase
+        var outcome = loginUseCase
                 .login(new LoginCommand(request.username(), request.password(), ClientIp.of(http)));
+        return switch (outcome) {
+            case LoginResult session -> ResponseEntity.ok(LoginResponse.from(session));
+            case TwoFactorChallenge challenge -> ResponseEntity.accepted()
+                    .body(TwoFactorChallengeResponse.from(challenge));
+        };
+    }
+
+    @Operation(summary = "Iniciar sesión: código 2FA", description = "Segundo paso del login para usuarios con 2FA. "
+            + "Comprueba el código de la app de autenticación y devuelve el token de sesión, igual que el login sin "
+            + "2FA. Cada código sirve una sola vez. Si la verificación ha caducado hay que volver a hacer login.")
+    @ApiResponse(responseCode = "200", description = "Sesión creada")
+    @ApiResponse(responseCode = "400", description = "Faltan campos o el código no tiene 6 cifras (campo errors)", content = @Content(mediaType = "application/problem+json"))
+    @ApiResponse(responseCode = "401", description = "Código incorrecto, o verificación caducada o inexistente", content = @Content(mediaType = "application/problem+json"))
+    @ApiResponse(responseCode = "403", description = "La cuenta se ha suspendido entre los dos pasos (campo status)", content = @Content(mediaType = "application/problem+json"))
+    @ApiResponse(responseCode = "429", description = "Demasiados códigos incorrectos para este usuario o desde esta IP (cabecera Retry-After en segundos)", content = @Content(mediaType = "application/problem+json"))
+    @SecurityRequirements
+    @PostMapping("/login/2fa")
+    public LoginResponse loginWithTwoFactor(@Valid @RequestBody
+    TwoFactorLoginRequest request, HttpServletRequest http) {
+        var result = loginUseCase.loginWithTwoFactor(
+                new TwoFactorLoginCommand(request.challengeToken(), request.code(), ClientIp.of(http)));
         return LoginResponse.from(result);
     }
 
