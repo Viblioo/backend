@@ -2,8 +2,11 @@ package com.revibe.backend.infrastructure.adapters.input.rest;
 
 import com.revibe.backend.application.ports.input.ChangePasswordCommand;
 import com.revibe.backend.application.ports.input.ChangePasswordUseCase;
+import com.revibe.backend.application.ports.input.ChangeVisibilityCommand;
+import com.revibe.backend.application.ports.input.ChangeVisibilityUseCase;
 import com.revibe.backend.application.ports.input.GetCurrentUserUseCase;
 import com.revibe.backend.infrastructure.adapters.input.rest.dto.ChangePasswordRequest;
+import com.revibe.backend.infrastructure.adapters.input.rest.dto.ChangeVisibilityRequest;
 import com.revibe.backend.infrastructure.adapters.input.rest.dto.UserResponse;
 import com.revibe.backend.infrastructure.adapters.input.rest.security.BearerToken;
 import io.swagger.v3.oas.annotations.Operation;
@@ -35,6 +38,7 @@ public class UserController {
 
     private final GetCurrentUserUseCase getCurrentUserUseCase;
     private final ChangePasswordUseCase changePasswordUseCase;
+    private final ChangeVisibilityUseCase changeVisibilityUseCase;
 
     @Operation(summary = "Usuario actual", description = "Datos del usuario dueño del token. Sirve también para "
             + "comprobar al abrir la app si el token guardado sigue siendo válido.")
@@ -62,6 +66,22 @@ public class UserController {
         String token = BearerToken.from(authorization).orElseThrow();
         changePasswordUseCase.changePassword(
                 new ChangePasswordCommand(userId, token, request.currentPassword(), request.newPassword()));
+        return ResponseEntity.noContent().build();
+    }
+
+    @Operation(summary = "Cambiar visibilidad del perfil", description = "Hace el perfil del usuario de la sesión "
+            + "privado (isPrivate = true) o público (isPrivate = false). Repetir la misma petición no cambia nada.")
+    @ApiResponse(responseCode = "204", description = "Visibilidad cambiada")
+    @ApiResponse(responseCode = "400", description = "Falta isPrivate o el body no es válido (campo errors)", content = @Content(mediaType = "application/problem+json"))
+    @ApiResponse(responseCode = "401", description = "Sin token o token no válido")
+    @ApiResponse(responseCode = "404", description = "El usuario de la sesión ya no existe", content = @Content(mediaType = "application/problem+json"))
+    @PostMapping("/me/visibility")
+    public ResponseEntity<Void> changeVisibility(@Parameter(hidden = true) @AuthenticationPrincipal
+    UUID userId,
+            @Valid @RequestBody
+            ChangeVisibilityRequest request) {
+        // El usuario sale siempre del token, nunca del body: si no, cualquiera podría cambiar el perfil de otro
+        changeVisibilityUseCase.changeVisibility(new ChangeVisibilityCommand(userId, request.isPrivate()));
         return ResponseEntity.noContent().build();
     }
 }

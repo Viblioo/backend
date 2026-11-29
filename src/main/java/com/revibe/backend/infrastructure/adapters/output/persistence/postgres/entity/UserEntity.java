@@ -61,6 +61,9 @@ public class UserEntity {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    @Column(name = "is_private", nullable = false)
+    private boolean isPrivate;
+
     // updated_at lo mantiene el trigger trg_users_updated_at.
     // TODO: is_private (y avatar_key, bio, deleted_at cuando hagan falta)
 }
