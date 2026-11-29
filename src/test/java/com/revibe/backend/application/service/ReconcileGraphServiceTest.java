@@ -6,8 +6,10 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.revibe.backend.application.ports.output.GraphSyncPort;
-import com.revibe.backend.application.ports.output.UserRepositoryPort;
+import com.revibe.backend.application.ports.output.event.EventRepositoryPort;
+import com.revibe.backend.application.ports.output.outbox.GraphSyncPort;
+import com.revibe.backend.application.ports.output.user.UserRepositoryPort;
+import com.revibe.backend.application.service.outbox.ReconcileGraphService;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -25,6 +27,8 @@ class ReconcileGraphServiceTest {
     @Mock
     private UserRepositoryPort users;
     @Mock
+    private EventRepositoryPort events;
+    @Mock
     private GraphSyncPort graph;
 
     private static List<UUID> ids(int n) {
@@ -40,7 +44,7 @@ class ReconcileGraphServiceTest {
         when(graph.ensureUsers(page1)).thenReturn(2);
         when(graph.ensureUsers(page2)).thenReturn(1);
 
-        int created = new ReconcileGraphService(users, graph).reconcileUsers();
+        int created = new ReconcileGraphService(users, events, graph).reconcileUsers();
 
         assertThat(created).isEqualTo(3);
         verify(users, times(2)).findActiveIdsAfter(org.mockito.ArgumentMatchers.any(),
@@ -54,7 +58,7 @@ class ReconcileGraphServiceTest {
         when(users.findActiveIdsAfter(page1.getLast(), PAGE)).thenReturn(List.of());
         when(graph.ensureUsers(anyList())).thenReturn(0);
 
-        int created = new ReconcileGraphService(users, graph).reconcileUsers();
+        int created = new ReconcileGraphService(users, events, graph).reconcileUsers();
 
         assertThat(created).isZero();
         verify(graph, times(2)).ensureUsers(anyList());
@@ -64,7 +68,7 @@ class ReconcileGraphServiceTest {
     void noActiveUsersMakesASingleQuery() {
         when(users.findActiveIdsAfter(MIN, PAGE)).thenReturn(List.of());
 
-        assertThat(new ReconcileGraphService(users, graph).reconcileUsers()).isZero();
+        assertThat(new ReconcileGraphService(users, events, graph).reconcileUsers()).isZero();
 
         verify(users, times(1)).findActiveIdsAfter(org.mockito.ArgumentMatchers.any(),
                 org.mockito.ArgumentMatchers.anyInt());
