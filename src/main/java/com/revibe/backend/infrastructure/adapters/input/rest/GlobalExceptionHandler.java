@@ -3,6 +3,8 @@ package com.revibe.backend.infrastructure.adapters.input.rest;
 import com.revibe.backend.domain.exception.AccountNotActiveException;
 import com.revibe.backend.domain.exception.InvalidCredentialsException;
 import com.revibe.backend.domain.exception.InvalidPasswordResetCodeException;
+import com.revibe.backend.domain.exception.InvalidTwoFactorCodeException;
+import com.revibe.backend.domain.exception.InvalidTwoFactorStateException;
 import com.revibe.backend.domain.exception.InvalidUserDataException;
 import com.revibe.backend.domain.exception.TooManyRequestsException;
 import com.revibe.backend.domain.exception.UserAlreadyExistsException;
@@ -70,6 +72,20 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     public ProblemDetail handleInvalidPasswordResetCode(InvalidPasswordResetCodeException ex) {
         ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
         pd.setTitle("Código no válido");
+        return pd;
+    }
+
+    @ExceptionHandler(InvalidTwoFactorCodeException.class)
+    public ProblemDetail handleInvalidTwoFactorCode(InvalidTwoFactorCodeException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, ex.getMessage());
+        pd.setTitle("Código 2FA no válido");
+        return pd;
+    }
+
+    @ExceptionHandler(InvalidTwoFactorStateException.class)
+    public ProblemDetail handleInvalidTwoFactorState(InvalidTwoFactorStateException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        pd.setTitle("Estado de la 2FA no válido");
         return pd;
     }
 

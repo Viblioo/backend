@@ -17,6 +17,12 @@ public enum RateLimit {
     /** Contraseña actual incorrecta al cambiarla con la sesión iniciada (por si roban la sesión). */
     CHANGE_PASSWORD_FAILURES_PER_USER(5, Duration.ofMinutes(15)),
 
+    /**
+     * Códigos 2FA incorrectos de un usuario (al activarla o en el login). Por usuario y no por verificación: si no,
+     * quien tenga la contraseña podría pedir verificaciones nuevas sin fin e ir probando los 10^6 códigos.
+     */
+    TWO_FACTOR_FAILURES_PER_USER(5, Duration.ofMinutes(15)),
+
     /** Registros desde una IP. */
     REGISTER_PER_IP(10, Duration.ofHours(1)),
 
