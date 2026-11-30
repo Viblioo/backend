@@ -1,0 +1,35 @@
+package com.revibe.backend.infrastructure.adapters.output.persistence.postgres;
+
+import com.revibe.backend.application.ports.output.event.EventParticipantRepositoryPort;
+import com.revibe.backend.domain.model.EventParticipant;
+import com.revibe.backend.domain.model.ParticipantStatus;
+import com.revibe.backend.infrastructure.adapters.output.persistence.postgres.entity.EventParticipantId;
+import com.revibe.backend.infrastructure.adapters.output.persistence.postgres.mapper.EventParticipantPersistenceMapper;
+import com.revibe.backend.infrastructure.adapters.output.persistence.postgres.repository.EventParticipantJpaRepository;
+import java.util.Optional;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+
+@Component
+@RequiredArgsConstructor
+public class EventParticipantPersistenceAdapter implements EventParticipantRepositoryPort {
+
+    private final EventParticipantJpaRepository jpaRepository;
+    private final EventParticipantPersistenceMapper mapper;
+
+    @Override
+    public Optional<EventParticipant> findByEventAndUser(UUID eventId, UUID userId) {
+        return jpaRepository.findById(new EventParticipantId(eventId, userId)).map(mapper::toDomain);
+    }
+
+    @Override
+    public EventParticipant save(EventParticipant participant) {
+        return mapper.toDomain(jpaRepository.saveAndFlush(mapper.toEntity(participant)));
+    }
+
+    @Override
+    public long countAccepted(UUID eventId) {
+        return jpaRepository.countByIdEventIdAndStatus(eventId, ParticipantStatus.ACCEPTED);
+    }
+}

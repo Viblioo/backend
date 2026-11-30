@@ -6,7 +6,7 @@ import java.time.Instant;
 
 public record CreateEventRequest(
 
-        @NotBlank @Size(max = 150)
+        @NotBlank @Size(max = 100) // event.title es VARCHAR(100)
         String title,
 
         @Size(max = 2000)
@@ -15,7 +15,7 @@ public record CreateEventRequest(
         @NotNull @Positive
         Short categoryId,
 
-        @NotBlank @Size(max = 200)
+        @NotBlank @Size(max = 150) // event.place_name es VARCHAR(150)
         String placeName,
 
         @NotNull @DecimalMin("-90.0") @DecimalMax("90.0")
@@ -30,20 +30,17 @@ public record CreateEventRequest(
         @NotNull @Future
         Instant endsAt,
 
-        @NotBlank @Pattern(regexp = "PUBLIC|PRIVATE", message = "visibility debe ser PUBLIC o PRIVATE")
+        @NotBlank @Pattern(regexp = "PUBLIC|PRIVATE|FRIENDS", message = "visibility debe ser PUBLIC, PRIVATE o FRIENDS")
         String visibility,
 
-        @Positive
+        @Min(value = 2, message = "maxParticipants debe ser al menos 2") // CHECK (max_participants >= 2)
         Integer maxParticipants,
 
         @Size(max = 512)
         String coverKey, // opcional; el backend valida que pertenece al usuario
 
-        @PositiveOrZero
-        BigDecimal price, // si el evento puede ser de pago
-
         @Pattern(regexp = "[A-Z]{3}", message = "currency debe ser un código ISO de 3 letras")
-        String currency
+        String currency // opcional; si no viene, EUR
 
 ) {
     @AssertTrue(message = "el fin del evento debe ser posterior al inicio del evento")

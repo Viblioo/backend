@@ -34,6 +34,11 @@ public class EventPersistenceAdapter implements EventRepositoryPort {
     }
 
     @Override
+    public Optional<Event> findByIdForUpdate(UUID id) {
+        return jpaRepository.findByIdForUpdate(id).map(mapper::toDomain);
+    }
+
+    @Override
     public Optional<Event> findById(UUID id) {
         return jpaRepository.findById(id).map(mapper::toDomain);
     }

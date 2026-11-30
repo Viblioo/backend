@@ -56,6 +56,27 @@ public class GraphSyncAdapter implements GraphSyncPort {
             """;
 
     /**
+     * Igual que EVENT_CREATED pero si la categoría ha cambiado hay que quitar la relación con la antigua. También
+     * idempotente: borrar y volver a crear IN_CATEGORY deja el grafo igual.
+     */
+    private static final String EVENT_UPDATED_CYPHER = """
+            MERGE (e:Event {id: $id})
+            SET e.visibility = $visibility,
+                e.startsAt   = datetime($startsAt),
+                e.location   = CASE WHEN $lat IS NULL OR $lon IS NULL THEN null
+                                    ELSE point({latitude: $lat, longitude: $lon}) END
+            MERGE (u:User {id: $ownerId})
+            MERGE (u)-[:CREATED]->(e)
+            WITH e
+            OPTIONAL MATCH (e)-[old:IN_CATEGORY]->()
+            DELETE old
+            WITH DISTINCT e
+            FOREACH (_ IN CASE WHEN $categoryId IS NULL THEN [] ELSE [1] END |
+                MERGE (c:Category {id: $categoryId})
+                MERGE (e)-[:IN_CATEGORY]->(c))
+            """;
+
+    /**
      * Neo4jClient y no UserNeoRepository: los repositorios de Spring Data son @Transactional y, al llamarlos desde
      * ProcessGraphOutboxService, se unirían a su transacción de PostgreSQL. Una excepción de Neo4j la marcaría como
      * rollback-only y se perdería el lote entero (incluido el markFailed). Neo4jClient ejecuta en auto-commit.
@@ -66,7 +87,8 @@ public class GraphSyncAdapter implements GraphSyncPort {
     public boolean apply(OutboxEvent event) {
         return switch (event.getEventType()) {
             case USER_REGISTERED -> applyUserRegistered(event);
-            case EVENT_CREATED -> applyEventCreated(event);
+            case EVENT_CREATED -> applyEvent(event, EVENT_CREATED_CYPHER);
+            case EVENT_UPDATED -> applyEvent(event, EVENT_UPDATED_CYPHER);
             case FRIEND_ADDED -> {
                 log.warn("Evento de grafo {} ({}) aún sin implementar: se queda pendiente", event.getId(),
                         event.getEventType());
@@ -111,7 +133,7 @@ public class GraphSyncAdapter implements GraphSyncPort {
         return true;
     }
 
-    private boolean applyEventCreated(OutboxEvent event) {
+    private boolean applyEvent(OutboxEvent event, String cypher) {
         // Payload roto = error permanente: sale como excepción normal y gasta un intento
         var payload = JSON.readValue(event.getPayload(), EventPayload.class);
         if (payload.eventId() == null || payload.ownerId() == null || payload.startsAt() == null
@@ -129,7 +151,7 @@ public class GraphSyncAdapter implements GraphSyncPort {
         params.put("lon", toDouble(payload.lon()));
         params.put("categoryId", payload.categoryId() == null ? null : payload.categoryId().longValue());
 
-        neo4j(() -> neo4j.query(EVENT_CREATED_CYPHER).bindAll(params).run());
+        neo4j(() -> neo4j.query(cypher).bindAll(params).run());
         return true;
     }
 
@@ -171,7 +193,7 @@ public class GraphSyncAdapter implements GraphSyncPort {
     private record UserPayload(UUID userId) {
     }
 
-    /** {"eventId": "...", "ownerId": "...", ...} — lo escribe CreateEventService. */
+    /** {"eventId": "...", "ownerId": "...", ...} — lo escriben CreateEventService y UpdateEventService. */
     private record EventPayload(
             UUID eventId,
             UUID ownerId,
