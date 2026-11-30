@@ -3,6 +3,7 @@ package com.revibe.backend.application.service.event;
 import com.revibe.backend.application.ports.input.event.CreateEventCommand;
 import com.revibe.backend.application.ports.input.event.CreateEventResult;
 import com.revibe.backend.application.ports.input.event.CreateEventUseCase;
+import com.revibe.backend.application.ports.output.event.EventParticipantRepositoryPort;
 import com.revibe.backend.application.ports.output.event.EventRepositoryPort;
 import com.revibe.backend.application.ports.output.outbox.GraphOutboxPort;
 import com.revibe.backend.domain.exception.InvalidEventDataException;
@@ -21,7 +22,11 @@ public class CreateEventService implements CreateEventUseCase {
     /** Visibilidad si el usuario no elige ninguna. */
     private static final EventVisibility DEFAULT_VISIBILITY = EventVisibility.PRIVATE;
 
+    /** Moneda si el request no trae ninguna (event.currency es NOT NULL). */
+    private static final String DEFAULT_CURRENCY = "EUR";
+
     private final EventRepositoryPort eventRepository;
+    private final EventParticipantRepositoryPort participantRepository;
     private final GraphOutboxPort outboxRepository;
     private final Clock clock;
 
@@ -37,8 +42,8 @@ public class CreateEventService implements CreateEventUseCase {
             throw new InvalidEventDataException("endsAt", "La fecha de fin debe ser posterior a la de inicio");
         }
 
-        if (command.maxParticipants() != null && command.maxParticipants() <= 0) {
-            throw new InvalidEventDataException("maxParticipants", "Debe ser mayor que 0");
+        if (command.maxParticipants() != null && command.maxParticipants() < 2) {
+            throw new InvalidEventDataException("maxParticipants", "Debe ser al menos 2");
         }
 
         var event = new Event(
@@ -55,12 +60,15 @@ public class CreateEventService implements CreateEventUseCase {
                 command.visibility() != null ? command.visibility() : DEFAULT_VISIBILITY,
                 command.maxParticipants(),
                 blankToNull(command.coverKey()),
-                command.currency(), // validada en el request
+                command.currency() != null ? command.currency() : DEFAULT_CURRENCY, // formato validado en el request
                 EventStatus.ACTIVE, // siempre nace activo
                 null, // createdAt: @CreationTimestamp
                 null); // updatedAt: @UpdateTimestamp
 
         var saved = eventRepository.save(event);
+
+        // El creador es participante con rol owner desde el principio (misma transacción)
+        participantRepository.save(EventParticipant.owner(saved.getId(), saved.getOwnerId()));
 
         // Misma transacción que el INSERT del evento: o se guardan los dos o ninguno
         String payload = "{\"eventId\":\"%s\",\"ownerId\":\"%s\",\"categoryId\":%d,\"visibility\":\"%s\",\"startsAt\":\"%s\",\"lat\":%s,\"lon\":%s}"
