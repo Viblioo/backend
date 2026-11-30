@@ -27,4 +27,25 @@ public class Event {
     private EventStatus status; // 'active' | 'cancelled'
     private Instant createdAt;
     private Instant updatedAt;
+
+    public void update(String title, String description, String placeName, BigDecimal lat, BigDecimal lon,
+            Instant startsAt, Instant endsAt, EventVisibility visibility, Integer maxParticipants,
+            String coverKey, String currency, Short categoryId) {
+        this.title = ifNotNull(title, this.title);
+        this.description = ifNotNull(description, this.description);
+        this.placeName = ifNotNull(placeName, this.placeName);
+        this.lat = ifNotNull(lat, this.lat);
+        this.lon = ifNotNull(lon, this.lon);
+        this.startsAt = ifNotNull(startsAt, this.startsAt);
+        this.endsAt = ifNotNull(endsAt, this.endsAt);
+        this.visibility = ifNotNull(visibility, this.visibility);
+        this.maxParticipants = ifNotNull(maxParticipants, this.maxParticipants);
+        this.coverKey = ifNotNull(coverKey, this.coverKey);
+        this.currency = ifNotNull(currency, this.currency);
+        this.categoryId = ifNotNull(categoryId, this.categoryId);
+    }
+
+    private <T> T ifNotNull(T value, T defaultValue) {
+        return value != null ? value : defaultValue;
+    }
 }

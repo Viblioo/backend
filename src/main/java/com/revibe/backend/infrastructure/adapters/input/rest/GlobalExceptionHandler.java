@@ -1,15 +1,6 @@
 package com.revibe.backend.infrastructure.adapters.input.rest;
 
-import com.revibe.backend.domain.exception.AccountNotActiveException;
-import com.revibe.backend.domain.exception.InvalidCredentialsException;
-import com.revibe.backend.domain.exception.InvalidEventDataException;
-import com.revibe.backend.domain.exception.InvalidPasswordResetCodeException;
-import com.revibe.backend.domain.exception.InvalidTwoFactorCodeException;
-import com.revibe.backend.domain.exception.InvalidTwoFactorStateException;
-import com.revibe.backend.domain.exception.InvalidUserDataException;
-import com.revibe.backend.domain.exception.TooManyRequestsException;
-import com.revibe.backend.domain.exception.UserAlreadyExistsException;
-import com.revibe.backend.domain.exception.UserNotFoundException;
+import com.revibe.backend.domain.exception.*;
 import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -110,6 +101,27 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Datos del evento no válidos");
         pd.setTitle("Validación fallida");
         pd.setProperty("errors", Map.of(ex.getField(), ex.getMessage()));
+        return pd;
+    }
+
+    @ExceptionHandler(EventNotFoundException.class)
+    public ProblemDetail handleEventNotFound(EventNotFoundException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        pd.setTitle("No encontrado");
+        return pd;
+    }
+
+    @ExceptionHandler(NotEventOrganizerException.class)
+    public ProblemDetail handleNotEventOrganizer(NotEventOrganizerException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
+        pd.setTitle("Sin permiso");
+        return pd;
+    }
+
+    @ExceptionHandler(EventNotEditableException.class)
+    public ProblemDetail handleEventNotEditable(EventNotEditableException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        pd.setTitle("Evento no editable");
         return pd;
     }
 

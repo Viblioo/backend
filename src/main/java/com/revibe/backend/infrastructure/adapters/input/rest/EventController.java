@@ -2,9 +2,12 @@ package com.revibe.backend.infrastructure.adapters.input.rest;
 
 import com.revibe.backend.application.ports.input.event.CreateEventCommand;
 import com.revibe.backend.application.ports.input.event.CreateEventUseCase;
+import com.revibe.backend.application.ports.input.event.UpdateEventCommand;
+import com.revibe.backend.application.ports.input.event.UpdateEventUseCase;
 import com.revibe.backend.domain.model.EventVisibility;
 import com.revibe.backend.infrastructure.adapters.input.rest.dto.CreateEventRequest;
 import com.revibe.backend.infrastructure.adapters.input.rest.dto.CreateEventResponse;
+import com.revibe.backend.infrastructure.adapters.input.rest.dto.UpdateEventRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -16,6 +19,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -28,6 +33,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class EventController {
 
     private final CreateEventUseCase createEventUseCase;
+    private final UpdateEventUseCase updateEventUseCase;
 
     @Operation(summary = "Crear evento", description = "Crea un evento activo para el usuario autenticado.")
     @ApiResponse(responseCode = "201", description = "Evento creado")
@@ -48,4 +54,28 @@ public class EventController {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(CreateEventResponse.from(result.event(), result.coverUrl()));
     }
+
+    @Operation(summary = "Editar evento", description = "Cambia solo los campos que vienen en el cuerpo. Solo el organizador.")
+    @ApiResponse(responseCode = "200", description = "Evento actualizado")
+    @ApiResponse(responseCode = "400", description = "Datos del evento no válidos", content = @Content(mediaType = "application/problem+json"))
+    @ApiResponse(responseCode = "401", description = "Sin token o token no válido")
+    @ApiResponse(responseCode = "403", description = "No eres el organizador", content = @Content(mediaType = "application/problem+json"))
+    @ApiResponse(responseCode = "404", description = "El evento no existe o no puedes verlo", content = @Content(mediaType = "application/problem+json"))
+    @ApiResponse(responseCode = "409", description = "El evento está cancelado o ya ha terminado", content = @Content(mediaType = "application/problem+json"))
+    @PatchMapping("/{eventId}")
+    public ResponseEntity<CreateEventResponse> update(@PathVariable
+    UUID eventId, @Valid @RequestBody
+    UpdateEventRequest request,
+            @Parameter(hidden = true) @AuthenticationPrincipal
+            UUID userId) {
+        var command = new UpdateEventCommand(eventId, userId, request.title(), request.description(),
+                request.placeName(), request.lat(), request.lon(), request.startsAt(), request.endsAt(),
+                request.visibility() != null ? EventVisibility.valueOf(request.visibility()) : null,
+                request.maxParticipants(), request.currency(), request.coverKey(), request.categoryId());
+
+        var result = updateEventUseCase.update(command);
+
+        return ResponseEntity.ok(CreateEventResponse.from(result.event(), result.coverUrl()));
+    }
+
 }
