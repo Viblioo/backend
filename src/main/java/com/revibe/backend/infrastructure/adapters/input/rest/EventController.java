@@ -2,11 +2,14 @@ package com.revibe.backend.infrastructure.adapters.input.rest;
 
 import com.revibe.backend.application.ports.input.event.CreateEventCommand;
 import com.revibe.backend.application.ports.input.event.CreateEventUseCase;
+import com.revibe.backend.application.ports.input.event.JoinEventCommand;
+import com.revibe.backend.application.ports.input.event.JoinEventUseCase;
 import com.revibe.backend.application.ports.input.event.UpdateEventCommand;
 import com.revibe.backend.application.ports.input.event.UpdateEventUseCase;
 import com.revibe.backend.domain.model.EventVisibility;
 import com.revibe.backend.infrastructure.adapters.input.rest.dto.CreateEventRequest;
 import com.revibe.backend.infrastructure.adapters.input.rest.dto.CreateEventResponse;
+import com.revibe.backend.infrastructure.adapters.input.rest.dto.JoinEventResponse;
 import com.revibe.backend.infrastructure.adapters.input.rest.dto.UpdateEventRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -34,6 +37,7 @@ public class EventController {
 
     private final CreateEventUseCase createEventUseCase;
     private final UpdateEventUseCase updateEventUseCase;
+    private final JoinEventUseCase joinEventUseCase;
 
     @Operation(summary = "Crear evento", description = "Crea un evento activo para el usuario autenticado.")
     @ApiResponse(responseCode = "201", description = "Evento creado")
@@ -78,4 +82,18 @@ public class EventController {
         return ResponseEntity.ok(CreateEventResponse.from(result.event(), result.coverUrl()));
     }
 
+    @Operation(summary = "Unirse a un evento", description = "Une al usuario autenticado al evento, o acepta su invitación si la tiene.")
+    @ApiResponse(responseCode = "200", description = "Te has unido al evento")
+    @ApiResponse(responseCode = "401", description = "Sin token o token no válido")
+    @ApiResponse(responseCode = "403", description = "No puedes unirte (cancelado, empezado, solo amigos o solo invitados)", content = @Content(mediaType = "application/problem+json"))
+    @ApiResponse(responseCode = "404", description = "El evento no existe o no puedes verlo", content = @Content(mediaType = "application/problem+json"))
+    @ApiResponse(responseCode = "409", description = "Ya participas o el evento está completo", content = @Content(mediaType = "application/problem+json"))
+    @PostMapping("/{eventId}/join")
+    public ResponseEntity<JoinEventResponse> join(@PathVariable
+    UUID eventId,
+            @Parameter(hidden = true) @AuthenticationPrincipal
+            UUID userId) {
+        var result = joinEventUseCase.join(new JoinEventCommand(eventId, userId));
+        return ResponseEntity.ok(JoinEventResponse.from(result));
+    }
 }

@@ -125,6 +125,27 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return pd;
     }
 
+    @ExceptionHandler(AlreadyParticipantException.class)
+    public ProblemDetail handleAlreadyParticipant(AlreadyParticipantException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        pd.setTitle("Ya participas");
+        return pd;
+    }
+
+    @ExceptionHandler(EventFullException.class)
+    public ProblemDetail handleEventFull(EventFullException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        pd.setTitle("Evento completo");
+        return pd;
+    }
+
+    @ExceptionHandler(EventNotJoinableException.class)
+    public ProblemDetail handleEventNotJoinable(EventNotJoinableException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
+        pd.setTitle("No puedes unirte");
+        return pd;
+    }
+
     /** Errores de @Valid: devolvemos un mapa campo -> mensaje para que la app los pinte. */
     @Override
     protected ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException ex,
