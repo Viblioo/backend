@@ -1,0 +1,68 @@
+package com.revibe.backend.domain.model;
+
+import com.revibe.backend.domain.exception.AlreadyParticipantException;
+import java.time.Instant;
+import java.util.UUID;
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+
+@Getter
+@AllArgsConstructor
+public class EventParticipant {
+
+    private UUID eventId;
+    private UUID userId;
+    private ParticipantRole role; // 'owner' | 'admin' | 'member'
+    private ParticipantStatus status; // 'invited' | 'requested' | 'accepted' | 'declined' | 'left'
+    private UUID invitedBy; // null si entró por su cuenta
+    private UUID lastReadMessageId; // para el chat, todavía sin uso
+    private Instant chatMutedUntil; // para el chat, todavía sin uso
+    private Instant createdAt;
+    private Instant updatedAt;
+
+    /** El creador del evento: owner y aceptado desde el principio. */
+    public static EventParticipant owner(UUID eventId, UUID userId) {
+        return new EventParticipant(eventId, userId, ParticipantRole.OWNER, ParticipantStatus.ACCEPTED, null, null,
+                null, null, null);
+    }
+
+    /** Alguien que se une por su cuenta a un evento abierto (público o de amigos). */
+    public static EventParticipant joined(UUID eventId, UUID userId) {
+        return new EventParticipant(eventId, userId, ParticipantRole.MEMBER, ParticipantStatus.ACCEPTED, null, null,
+                null, null, null);
+    }
+
+    /** Invitado por otro participante; todavía no ha aceptado. */
+    public static EventParticipant invited(UUID eventId, UUID userId, UUID invitedBy) {
+        return new EventParticipant(eventId, userId, ParticipantRole.MEMBER, ParticipantStatus.INVITED, invitedBy,
+                null, null, null, null);
+    }
+
+    /** Aceptar una invitación o volver tras irse/rechazar. La PK es (event_id, user_id): se reactiva la misma fila. */
+    public void join() {
+        if (status == ParticipantStatus.ACCEPTED || status == ParticipantStatus.REQUESTED) {
+            throw new AlreadyParticipantException();
+        }
+        this.status = ParticipantStatus.ACCEPTED;
+    }
+
+    /** Salir del evento. El owner no puede: antes tendría que cancelarlo o pasar la propiedad. */
+    public void leave() {
+        if (role == ParticipantRole.OWNER) {
+            throw new IllegalStateException("El owner no puede salir de su propio evento");
+        }
+        this.status = ParticipantStatus.LEFT;
+    }
+
+    public boolean isAccepted() {
+        return status == ParticipantStatus.ACCEPTED;
+    }
+
+    public boolean isInvited() {
+        return status == ParticipantStatus.INVITED;
+    }
+
+    public boolean isOrganizer() {
+        return role == ParticipantRole.OWNER || role == ParticipantRole.ADMIN;
+    }
+}
