@@ -19,7 +19,7 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class ReconcileGraphService implements ReconcileGraphUseCase {
 
-    static final int PAGE_SIZE = 1000;
+    public static final int PAGE_SIZE = 1000;
     private static final UUID MIN_UUID = new UUID(0L, 0L);
 
     private final UserRepositoryPort userRepository;

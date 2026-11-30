@@ -52,4 +52,10 @@ public interface UserJpaRepository extends JpaRepository<UserEntity, UUID> {
     List<UUID> findActiveIdsAfter(@Param("after")
     UUID after, @Param("limit")
     int limit);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update UserEntity u set u.isPrivate = :isPrivate where u.id = :id")
+    int updateIsPrivate(@Param("id")
+    UUID id, @Param("isPrivate")
+    boolean isPrivate);
 }

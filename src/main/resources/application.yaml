@@ -61,3 +61,7 @@ revibe:
   activation:
     success-url: ${ACTIVATION_SUCCESS_URL:/activation/success.html}
     error-url: ${ACTIVATION_ERROR_URL:/activation/error.html}
+  two-factor:
+    # Clave AES-256 (32 bytes en Base64) con la que se cifran los secretos TOTP en user_2fa.
+    # Generar con: openssl rand -base64 32. Si se pierde, los usuarios con 2FA no podrán entrar.
+    encryption-key: ${TWO_FACTOR_ENCRYPTION_KEY}

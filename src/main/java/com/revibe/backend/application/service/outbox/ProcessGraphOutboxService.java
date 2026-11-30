@@ -25,8 +25,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ProcessGraphOutboxService implements ProcessGraphOutboxUseCase {
 
-    static final int BATCH_SIZE = 50;
-    static final int MAX_ATTEMPTS = 10;
+    public static final int BATCH_SIZE = 50;
+    public static final int MAX_ATTEMPTS = 10;
     private static final int MAX_ERROR_LENGTH = 1000;
 
     private final GraphOutboxPort outbox;

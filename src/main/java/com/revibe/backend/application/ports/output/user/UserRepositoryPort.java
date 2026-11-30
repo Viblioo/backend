@@ -38,4 +38,6 @@ public interface UserRepositoryPort {
      * todos, empezar con el UUID 00000000-... y pasar el último id de cada página.
      */
     List<UUID> findActiveIdsAfter(UUID afterId, int limit);
+
+    boolean updateIsPrivate(UUID userId, boolean isPrivate);
 }
