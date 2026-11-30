@@ -80,7 +80,7 @@ INSERT INTO category (slug) VALUES
   ('carnaval'),
   ('san-juan'),
   ('orgullo'),
-  ('sangriadas'),
+  ('fiesta-universitaria'),
   ('erasmus'),
   ('despedida'),
   ('cumpleanos'),
@@ -100,6 +100,7 @@ INSERT INTO category (slug) VALUES
   ('conocer-gente'),
   ('intercambio-de-idiomas'),
   ('networking'),
+  ('lgbtq'),
 
   -- Ocio y cultura nocturna
   ('stand-up-comedy'),
