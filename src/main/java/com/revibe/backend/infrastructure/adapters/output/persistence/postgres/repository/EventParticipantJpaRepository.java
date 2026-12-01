@@ -14,8 +14,8 @@ public interface EventParticipantJpaRepository extends JpaRepository<EventPartic
     long countByIdEventIdAndStatus(UUID eventId, ParticipantStatus status);
 
     /**
-     * Solo la columna status. Al no devolver la entidad, Hibernate no la saca de la caché de primer nivel: cada
-     * llamada va a la base de datos y ve el último estado confirmado (READ COMMITTED).
+     * Solo la columna status. Al no devolver la entidad, Hibernate no la saca de la caché de primer nivel: cada llamada
+     * va a la base de datos y ve el último estado confirmado (READ COMMITTED).
      */
     @Query("SELECT p.status FROM EventParticipantEntity p WHERE p.id = :id")
     Optional<ParticipantStatus> findStatusById(@Param("id")
