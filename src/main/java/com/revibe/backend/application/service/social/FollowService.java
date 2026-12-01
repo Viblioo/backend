@@ -36,10 +36,10 @@ public class FollowService implements FollowUseCase {
             throw SocialRelationConflictException.alreadyFollowing();
         }
 
+        if (requestRepository.findPending(userId, targetId).isPresent()) {
+            throw SocialRelationConflictException.requestAlreadySent();
+        }
         if (userRepository.isPrivate(targetId)) {
-            if (requestRepository.findPending(userId, targetId).isPresent()) {
-                throw SocialRelationConflictException.requestAlreadySent();
-            }
             requestRepository.save(FollowRequest.pending(userId, targetId));
             return FollowOutcome.REQUESTED;
         }
