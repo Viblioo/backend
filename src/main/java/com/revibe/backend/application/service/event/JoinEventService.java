@@ -5,6 +5,7 @@ import com.revibe.backend.application.ports.input.event.JoinEventResult;
 import com.revibe.backend.application.ports.input.event.JoinEventUseCase;
 import com.revibe.backend.application.ports.output.event.EventParticipantRepositoryPort;
 import com.revibe.backend.application.ports.output.event.EventRepositoryPort;
+import com.revibe.backend.application.ports.output.outbox.GraphOutboxPort;
 import com.revibe.backend.application.ports.output.social.SocialGraphPort;
 import com.revibe.backend.domain.exception.AlreadyParticipantException;
 import com.revibe.backend.domain.exception.EventFullException;
@@ -14,6 +15,8 @@ import com.revibe.backend.domain.model.Event;
 import com.revibe.backend.domain.model.EventParticipant;
 import com.revibe.backend.domain.model.EventStatus;
 import com.revibe.backend.domain.model.EventVisibility;
+import com.revibe.backend.domain.model.OutboxEvent;
+import com.revibe.backend.domain.model.OutboxEventType;
 import com.revibe.backend.domain.model.ParticipantStatus;
 import java.time.Clock;
 import java.time.Instant;
@@ -30,6 +33,7 @@ public class JoinEventService implements JoinEventUseCase {
     private final EventRepositoryPort eventRepository;
     private final EventParticipantRepositoryPort participantRepository;
     private final SocialGraphPort socialGraph;
+    private final GraphOutboxPort outboxRepository;
     private final Clock clock;
 
     @Override
@@ -50,17 +54,23 @@ public class JoinEventService implements JoinEventUseCase {
         EventParticipant participant;
         if (existing != null) {
             participant = existing;
-            participant.join(); // INVITED / LEFT / DECLINED -> ACCEPTED, misma fila
+            participant.join(Instant.now(clock)); // INVITED / LEFT / DECLINED -> ACCEPTED, misma fila
         } else {
             participant = EventParticipant.joined(event.getId(), userId);
         }
 
         var saved = participantRepository.save(participant);
+
+        // Misma transacción que el INSERT/UPDATE: o se guardan los dos o ninguno
+        String payload = "{\"eventId\":\"%s\",\"userId\":\"%s\"}".formatted(saved.getEventId(), saved.getUserId());
+        outboxRepository.save(OutboxEvent.pending(OutboxEventType.EVENT_JOINED, payload));
+
         return new JoinEventResult(saved.getEventId(), saved.getUserId(), saved.getStatus());
     }
 
     /** Bloqueo con el owner, o privado sin relación previa: 404, para él el evento no existe. */
-    private void ensureVisibleTo(Event event, UUID userId, @Nullable EventParticipant existing) {
+    private void ensureVisibleTo(Event event, UUID userId, @Nullable
+    EventParticipant existing) {
         if (socialGraph.isBlockedEitherWay(event.getOwnerId(), userId)) {
             throw new EventNotFoundException();
         }
@@ -78,7 +88,8 @@ public class JoinEventService implements JoinEventUseCase {
         }
     }
 
-    private void ensureNotAlreadyIn(@Nullable EventParticipant existing) {
+    private void ensureNotAlreadyIn(@Nullable
+    EventParticipant existing) {
         if (existing != null && (existing.isAccepted()
                 || existing.getStatus() == ParticipantStatus.REQUESTED)) {
             throw new AlreadyParticipantException();
@@ -86,7 +97,8 @@ public class JoinEventService implements JoinEventUseCase {
     }
 
     /** Invitación abre cualquier evento. Sin ella: PUBLIC todos, FRIENDS amigos del owner, PRIVATE nadie. */
-    private void ensureAllowedByVisibility(Event event, UUID userId, @Nullable EventParticipant existing) {
+    private void ensureAllowedByVisibility(Event event, UUID userId, @Nullable
+    EventParticipant existing) {
         if (existing != null && existing.isInvited()) {
             return;
         }

@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import com.revibe.backend.application.ports.input.event.JoinEventCommand;
 import com.revibe.backend.application.ports.output.event.EventParticipantRepositoryPort;
 import com.revibe.backend.application.ports.output.event.EventRepositoryPort;
+import com.revibe.backend.application.ports.output.outbox.GraphOutboxPort;
 import com.revibe.backend.application.ports.output.social.SocialGraphPort;
 import com.revibe.backend.application.service.event.JoinEventService;
 import com.revibe.backend.domain.exception.AlreadyParticipantException;
@@ -20,6 +21,8 @@ import com.revibe.backend.domain.model.Event;
 import com.revibe.backend.domain.model.EventParticipant;
 import com.revibe.backend.domain.model.EventStatus;
 import com.revibe.backend.domain.model.EventVisibility;
+import com.revibe.backend.domain.model.OutboxEvent;
+import com.revibe.backend.domain.model.OutboxEventType;
 import com.revibe.backend.domain.model.ParticipantRole;
 import com.revibe.backend.domain.model.ParticipantStatus;
 import java.time.Clock;
@@ -31,6 +34,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -49,12 +53,14 @@ class JoinEventServiceTest {
     private EventParticipantRepositoryPort participantRepository;
     @Mock
     private SocialGraphPort socialGraph;
+    @Mock
+    private GraphOutboxPort outboxRepository;
 
     private JoinEventService service;
 
     @BeforeEach
     void setUp() {
-        service = new JoinEventService(eventRepository, participantRepository, socialGraph,
+        service = new JoinEventService(eventRepository, participantRepository, socialGraph, outboxRepository,
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
@@ -66,6 +72,24 @@ class JoinEventServiceTest {
         var result = service.join(new JoinEventCommand(eventId, userId));
 
         assertThat(result.status()).isEqualTo(ParticipantStatus.ACCEPTED);
+        var outbox = ArgumentCaptor.forClass(OutboxEvent.class);
+        verify(outboxRepository).save(outbox.capture());
+        assertThat(outbox.getValue().getEventType()).isEqualTo(OutboxEventType.EVENT_JOINED);
+        assertThat(outbox.getValue().getPayload()).contains(eventId.toString(), userId.toString());
+    }
+
+    @Test
+    void leftUserRejoinsTheSameRow() {
+        givenEvent(EventVisibility.PUBLIC, EventStatus.ACTIVE, null);
+        givenRow(ParticipantStatus.LEFT);
+        when(participantRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        service.join(new JoinEventCommand(eventId, userId));
+
+        var saved = ArgumentCaptor.forClass(EventParticipant.class);
+        verify(participantRepository).save(saved.capture());
+        assertThat(saved.getValue().getStatus()).isEqualTo(ParticipantStatus.ACCEPTED);
+        assertThat(saved.getValue().getUpdatedAt()).isEqualTo(NOW);
     }
 
     @Test
@@ -76,6 +100,7 @@ class JoinEventServiceTest {
         assertThatThrownBy(() -> service.join(new JoinEventCommand(eventId, userId)))
                 .isInstanceOf(EventNotFoundException.class);
         verify(participantRepository, never()).save(any());
+        verify(outboxRepository, never()).save(any());
     }
 
     @Test

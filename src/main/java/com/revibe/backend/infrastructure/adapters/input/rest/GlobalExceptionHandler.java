@@ -146,6 +146,20 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return pd;
     }
 
+    @ExceptionHandler(NotParticipantException.class)
+    public ProblemDetail handleNotParticipant(NotParticipantException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        pd.setTitle("No participas");
+        return pd;
+    }
+
+    @ExceptionHandler(OwnerCannotLeaveException.class)
+    public ProblemDetail handleOwnerCannotLeave(OwnerCannotLeaveException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        pd.setTitle("El organizador no puede salir");
+        return pd;
+    }
+
     /** Errores de @Valid: devolvemos un mapa campo -> mensaje para que la app los pinte. */
     @Override
     protected ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException ex,

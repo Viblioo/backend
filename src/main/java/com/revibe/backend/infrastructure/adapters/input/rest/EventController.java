@@ -4,12 +4,15 @@ import com.revibe.backend.application.ports.input.event.CreateEventCommand;
 import com.revibe.backend.application.ports.input.event.CreateEventUseCase;
 import com.revibe.backend.application.ports.input.event.JoinEventCommand;
 import com.revibe.backend.application.ports.input.event.JoinEventUseCase;
+import com.revibe.backend.application.ports.input.event.LeaveEventCommand;
+import com.revibe.backend.application.ports.input.event.LeaveEventUseCase;
 import com.revibe.backend.application.ports.input.event.UpdateEventCommand;
 import com.revibe.backend.application.ports.input.event.UpdateEventUseCase;
 import com.revibe.backend.domain.model.EventVisibility;
 import com.revibe.backend.infrastructure.adapters.input.rest.dto.CreateEventRequest;
 import com.revibe.backend.infrastructure.adapters.input.rest.dto.CreateEventResponse;
 import com.revibe.backend.infrastructure.adapters.input.rest.dto.JoinEventResponse;
+import com.revibe.backend.infrastructure.adapters.input.rest.dto.LeaveEventResponse;
 import com.revibe.backend.infrastructure.adapters.input.rest.dto.UpdateEventRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -38,6 +41,7 @@ public class EventController {
     private final CreateEventUseCase createEventUseCase;
     private final UpdateEventUseCase updateEventUseCase;
     private final JoinEventUseCase joinEventUseCase;
+    private final LeaveEventUseCase leaveEventUseCase;
 
     @Operation(summary = "Crear evento", description = "Crea un evento activo para el usuario autenticado.")
     @ApiResponse(responseCode = "201", description = "Evento creado")
@@ -95,5 +99,19 @@ public class EventController {
             UUID userId) {
         var result = joinEventUseCase.join(new JoinEventCommand(eventId, userId));
         return ResponseEntity.ok(JoinEventResponse.from(result));
+    }
+
+    @Operation(summary = "Abandonar un evento", description = "Abandona el evento al que estás participando.")
+    @ApiResponse(responseCode = "200", description = "Has abandonado el evento")
+    @ApiResponse(responseCode = "401", description = "Sin token o token no válido")
+    @ApiResponse(responseCode = "404", description = "El evento no existe", content = @Content(mediaType = "application/problem+json"))
+    @ApiResponse(responseCode = "409", description = "No participas o eres el organizador", content = @Content(mediaType = "application/problem+json"))
+    @PostMapping("/{eventId}/leave")
+    public ResponseEntity<LeaveEventResponse> leave(@PathVariable
+    UUID eventId,
+            @Parameter(hidden = true) @AuthenticationPrincipal
+            UUID userId) {
+        var result = leaveEventUseCase.leave(new LeaveEventCommand(eventId, userId));
+        return ResponseEntity.ok(LeaveEventResponse.from(result));
     }
 }

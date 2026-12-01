@@ -35,7 +35,6 @@ public class UpdateEventService implements UpdateEventUseCase {
     @Transactional
     public UpdateEventResult update(UpdateEventCommand command) {
 
-
         var event = eventRepository.findById(command.eventId()).orElseThrow(EventNotFoundException::new);
         var now = Instant.now(clock);
         ensureCanEdit(event, command, now);

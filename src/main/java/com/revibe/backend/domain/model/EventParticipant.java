@@ -1,6 +1,8 @@
 package com.revibe.backend.domain.model;
 
 import com.revibe.backend.domain.exception.AlreadyParticipantException;
+import com.revibe.backend.domain.exception.NotParticipantException;
+import com.revibe.backend.domain.exception.OwnerCannotLeaveException;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.AllArgsConstructor;
@@ -39,19 +41,24 @@ public class EventParticipant {
     }
 
     /** Aceptar una invitación o volver tras irse/rechazar. La PK es (event_id, user_id): se reactiva la misma fila. */
-    public void join() {
+    public void join(Instant now) {
         if (status == ParticipantStatus.ACCEPTED || status == ParticipantStatus.REQUESTED) {
             throw new AlreadyParticipantException();
         }
         this.status = ParticipantStatus.ACCEPTED;
+        this.updatedAt = now;
     }
 
     /** Salir del evento. El owner no puede: antes tendría que cancelarlo o pasar la propiedad. */
-    public void leave() {
+    public void leave(Instant now) {
         if (role == ParticipantRole.OWNER) {
-            throw new IllegalStateException("El owner no puede salir de su propio evento");
+            throw new OwnerCannotLeaveException();
+        }
+        if (status != ParticipantStatus.ACCEPTED && status != ParticipantStatus.REQUESTED) {
+            throw new NotParticipantException();
         }
         this.status = ParticipantStatus.LEFT;
+        this.updatedAt = now;
     }
 
     public boolean isAccepted() {
