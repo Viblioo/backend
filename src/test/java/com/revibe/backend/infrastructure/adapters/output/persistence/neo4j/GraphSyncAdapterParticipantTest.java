@@ -11,6 +11,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.revibe.backend.application.ports.output.event.EventParticipantRepositoryPort;
+import com.revibe.backend.application.ports.output.social.FollowRepositoryPort;
+import com.revibe.backend.application.ports.output.social.FriendshipRepositoryPort;
+import com.revibe.backend.application.ports.output.social.UserBlockRepositoryPort;
 import com.revibe.backend.domain.model.OutboxEvent;
 import com.revibe.backend.domain.model.OutboxEventType;
 import com.revibe.backend.domain.model.ParticipantStatus;
@@ -46,7 +49,8 @@ class GraphSyncAdapterParticipantTest {
     void setUp() {
         neo4j = mock(Neo4jClient.class, RETURNS_DEEP_STUBS);
         participantRepository = mock(EventParticipantRepositoryPort.class);
-        adapter = new GraphSyncAdapter(neo4j, participantRepository);
+        adapter = new GraphSyncAdapter(neo4j, participantRepository, mock(FollowRepositoryPort.class),
+                mock(FriendshipRepositoryPort.class), mock(UserBlockRepositoryPort.class));
     }
 
     @ParameterizedTest
@@ -105,7 +109,7 @@ class GraphSyncAdapterParticipantTest {
         assertThatThrownBy(() -> adapter.apply(event(OutboxEventType.EVENT_JOINED)))
                 .isInstanceOf(IllegalStateException.class);
 
-        assertThat(cyphers()).hasSize(GraphSyncAdapter.MAX_PARTICIPANT_SYNC_ATTEMPTS);
+        assertThat(cyphers()).hasSize(GraphSyncAdapter.MAX_SYNC_ATTEMPTS);
     }
 
     @Test

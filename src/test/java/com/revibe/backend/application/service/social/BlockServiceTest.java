@@ -22,6 +22,7 @@ import com.revibe.backend.domain.model.Follow;
 import com.revibe.backend.domain.model.FollowRequest;
 import com.revibe.backend.domain.model.FollowRequestStatus;
 import com.revibe.backend.domain.model.Friendship;
+import com.revibe.backend.domain.model.OutboxEventType;
 import com.revibe.backend.domain.model.UserBlock;
 import com.revibe.backend.domain.model.UserStatus;
 import java.util.Optional;
@@ -54,7 +55,8 @@ class BlockServiceTest {
     @BeforeEach
     void setUp() {
         social = new InMemorySocial();
-        service = new BlockService(blocks, requests, social.followGraph, new SocialTargets(users, socialGraph), CLOCK);
+        service = new BlockService(blocks, requests, social.followGraph, new SocialTargets(users, socialGraph),
+                social.outbox, CLOCK);
         command = new SocialTargetCommand(me, other);
     }
 
@@ -77,6 +79,9 @@ class BlockServiceTest {
         verify(requests, times(2)).save(saved.capture());
         assertThat(saved.getAllValues()).extracting(FollowRequest::getStatus)
                 .containsOnly(FollowRequestStatus.CANCELLED);
+        // La amistad solo se apunta una vez: al quitar el segundo follow ya no existe
+        assertThat(social.outboxTypes()).containsExactly(OutboxEventType.USER_BLOCKED,
+                OutboxEventType.FOLLOW_REMOVED, OutboxEventType.FRIEND_REMOVED, OutboxEventType.FOLLOW_REMOVED);
     }
 
     @Test
@@ -89,6 +94,18 @@ class BlockServiceTest {
 
         verify(blocks, never()).save(any());
         assertThat(social.follows).hasSize(1);
+        assertThat(social.outboxEvents).isEmpty();
+    }
+
+    @Test
+    void unblockOnlyWritesToTheOutboxIfThereWasABlock() {
+        when(blocks.delete(me, other)).thenReturn(false, true);
+
+        service.unblock(command);
+        assertThat(social.outboxEvents).isEmpty();
+
+        service.unblock(command);
+        assertThat(social.outboxTypes()).containsExactly(OutboxEventType.USER_UNBLOCKED);
     }
 
     @Test

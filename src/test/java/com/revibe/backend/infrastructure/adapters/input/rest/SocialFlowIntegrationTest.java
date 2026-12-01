@@ -1,5 +1,6 @@
 package com.revibe.backend.infrastructure.adapters.input.rest;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -49,6 +50,7 @@ class SocialFlowIntegrationTest extends IntegrationTest {
     void cleanUp() {
         createdUsers.forEach(id -> {
             sessions.revokeAll(id);
+            jdbc.update("DELETE FROM graph_outbox WHERE payload::text LIKE ?", "%" + id + "%");
             jdbc.update("DELETE FROM users WHERE id = ?", id); // ON DELETE CASCADE se lleva lo social
         });
     }
@@ -84,6 +86,7 @@ class SocialFlowIntegrationTest extends IntegrationTest {
         call(ana, post("/api/v1/users/{id}/follow", luis.id())).andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("requested"));
         call(ana, post("/api/v1/users/{id}/follow", luis.id())).andExpect(status().isConflict());
+        assertThat(followAddedEvents(ana.id(), luis.id())).isZero(); // pendiente: aún no le sigue en el grafo
 
         String requestId = field(call(ana, get("/api/v1/follow-requests/sent")), "/0/id");
         call(luis, get("/api/v1/follow-requests/received")).andExpect(jsonPath("$[0].id").value(requestId))
@@ -97,6 +100,7 @@ class SocialFlowIntegrationTest extends IntegrationTest {
         call(luis, post("/api/v1/follow-requests/{id}/accept", requestId)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("accepted"));
         call(luis, post("/api/v1/follow-requests/{id}/accept", requestId)).andExpect(status().isConflict());
+        assertThat(followAddedEvents(ana.id(), luis.id())).isEqualTo(1);
 
         call(luis, get("/api/v1/users/{id}/follow-stats", luis.id())).andExpect(jsonPath("$.followers").value(1));
         call(luis, get("/api/v1/follow-requests/received")).andExpect(jsonPath("$.length()").value(0));
@@ -173,6 +177,16 @@ class SocialFlowIntegrationTest extends IntegrationTest {
                 """, id, name, name + "@example.com", isPrivate);
         createdUsers.add(id);
         return new TestUser(id, sessions.create(id));
+    }
+
+    /** Filas FOLLOW_ADDED de follower a followed en graph_outbox. */
+    private int followAddedEvents(UUID follower, UUID followed) {
+        Integer count = jdbc.queryForObject("""
+                SELECT count(*) FROM graph_outbox
+                 WHERE event_type = 'FOLLOW_ADDED'
+                   AND payload->>'followerId' = ? AND payload->>'followedId' = ?
+                """, Integer.class, follower.toString(), followed.toString());
+        return count == null ? 0 : count;
     }
 
     private ResultActions call(TestUser as, MockHttpServletRequestBuilder request) throws Exception {

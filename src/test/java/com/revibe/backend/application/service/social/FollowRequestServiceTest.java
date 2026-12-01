@@ -17,6 +17,7 @@ import com.revibe.backend.domain.exception.SocialRelationNotFoundException;
 import com.revibe.backend.domain.model.Follow;
 import com.revibe.backend.domain.model.FollowRequest;
 import com.revibe.backend.domain.model.FollowRequestStatus;
+import com.revibe.backend.domain.model.OutboxEventType;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -58,6 +59,8 @@ class FollowRequestServiceTest {
         assertThat(result.getRespondedAt()).isEqualTo(NOW);
         assertThat(social.followRepository.exists(other, me)).isTrue();
         assertThat(social.areFriends(me, other)).isFalse();
+        // Al aceptar es cuando pasa a seguirle también en el grafo
+        assertThat(social.outboxTypes()).containsExactly(OutboxEventType.FOLLOW_ADDED);
     }
 
     @Test
@@ -68,6 +71,7 @@ class FollowRequestServiceTest {
         service.accept(new RespondFollowRequestCommand(me, requestId));
 
         assertThat(social.areFriends(me, other)).isTrue();
+        assertThat(social.outboxTypes()).containsExactly(OutboxEventType.FOLLOW_ADDED, OutboxEventType.FRIEND_ADDED);
     }
 
     @Test
@@ -95,6 +99,7 @@ class FollowRequestServiceTest {
         assertThat(service.reject(new RespondFollowRequestCommand(me, requestId)).getStatus())
                 .isEqualTo(FollowRequestStatus.REJECTED);
         assertThat(social.follows).isEmpty();
+        assertThat(social.outboxEvents).isEmpty();
     }
 
     @Test

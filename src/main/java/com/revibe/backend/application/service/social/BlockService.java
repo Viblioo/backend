@@ -21,6 +21,7 @@ public class BlockService implements BlockUseCase {
     private final FollowRequestRepositoryPort requestRepository;
     private final FollowGraph followGraph;
     private final SocialTargets targets;
+    private final SocialOutbox outbox;
     private final Clock clock;
 
     @Override
@@ -32,8 +33,10 @@ public class BlockService implements BlockUseCase {
 
         // Si ya estaba bloqueado no se hace nada (idempotente)
         if (!blockRepository.exists(userId, targetId)) {
-            // Todo en la misma transacción: no puede quedar un bloqueo con follows, amistad o solicitudes vivas
+            // Todo en la misma transacción: no puede quedar un bloqueo con follows, amistad o solicitudes vivas.
+            // stopFollowing apunta en el outbox los follows y la amistad que se rompen.
             blockRepository.save(UserBlock.of(userId, targetId));
+            outbox.blocked(userId, targetId);
             followGraph.stopFollowing(userId, targetId);
             followGraph.stopFollowing(targetId, userId);
             cancelPending(userId, targetId);
@@ -44,7 +47,10 @@ public class BlockService implements BlockUseCase {
     @Override
     @Transactional
     public void unblock(SocialTargetCommand command) {
-        blockRepository.delete(command.userId(), command.targetId());
+        // Si no estaba bloqueado no se apunta nada en el outbox
+        if (blockRepository.delete(command.userId(), command.targetId())) {
+            outbox.unblocked(command.userId(), command.targetId());
+        }
     }
 
     @Override

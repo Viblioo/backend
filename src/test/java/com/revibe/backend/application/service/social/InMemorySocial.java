@@ -1,9 +1,13 @@
 package com.revibe.backend.application.service.social;
 
+import com.revibe.backend.application.ports.output.outbox.GraphOutboxPort;
 import com.revibe.backend.application.ports.output.social.FollowRepositoryPort;
 import com.revibe.backend.application.ports.output.social.FriendshipRepositoryPort;
 import com.revibe.backend.domain.model.Follow;
 import com.revibe.backend.domain.model.Friendship;
+import com.revibe.backend.domain.model.OutboxEvent;
+import com.revibe.backend.domain.model.OutboxEventType;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -72,7 +76,30 @@ class InMemorySocial {
         }
     };
 
-    final FollowGraph followGraph = new FollowGraph(followRepository, friendshipRepository);
+    /** Lo que se ha apuntado en graph_outbox, en orden. */
+    final List<OutboxEvent> outboxEvents = new ArrayList<>();
+
+    final GraphOutboxPort outboxPort = new GraphOutboxPort() {
+        @Override
+        public List<OutboxEvent> findPending(int limit, int maxAttempts) {
+            return List.of();
+        }
+
+        @Override
+        public OutboxEvent save(OutboxEvent event) {
+            outboxEvents.add(event);
+            return event;
+        }
+    };
+
+    final SocialOutbox outbox = new SocialOutbox(outboxPort);
+
+    final FollowGraph followGraph = new FollowGraph(followRepository, friendshipRepository, outbox);
+
+    /** Tipos apuntados en el outbox, en orden. */
+    List<OutboxEventType> outboxTypes() {
+        return outboxEvents.stream().map(OutboxEvent::getEventType).toList();
+    }
 
     boolean areFriends(UUID a, UUID b) {
         return friendships.contains(key(a, b));

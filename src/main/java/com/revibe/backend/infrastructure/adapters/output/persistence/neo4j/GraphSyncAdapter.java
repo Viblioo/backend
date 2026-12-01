@@ -3,6 +3,9 @@ package com.revibe.backend.infrastructure.adapters.output.persistence.neo4j;
 import com.revibe.backend.application.ports.output.event.EventParticipantRepositoryPort;
 import com.revibe.backend.application.ports.output.outbox.GraphSyncPort;
 import com.revibe.backend.application.ports.output.outbox.GraphUnavailableException;
+import com.revibe.backend.application.ports.output.social.FollowRepositoryPort;
+import com.revibe.backend.application.ports.output.social.FriendshipRepositoryPort;
+import com.revibe.backend.application.ports.output.social.UserBlockRepositoryPort;
 import com.revibe.backend.domain.model.OutboxEvent;
 import com.revibe.backend.domain.model.ParticipantStatus;
 import java.math.BigDecimal;
@@ -11,6 +14,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -40,8 +45,8 @@ public class GraphSyncAdapter implements GraphSyncPort {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
-    /** Veces que se escribe un JOINED/LEFT si el participante cambia de estado mientras tanto. */
-    static final int MAX_PARTICIPANT_SYNC_ATTEMPTS = 3;
+    /** Veces que se reescribe una relación si su estado en PostgreSQL cambia mientras se aplica. */
+    static final int MAX_SYNC_ATTEMPTS = 3;
 
     /**
      * Crea/actualiza el nodo del evento, lo une a su creador y a su categoría. Todo con MERGE/SET: aplicarlo dos veces
@@ -94,6 +99,45 @@ public class GraphSyncAdapter implements GraphSyncPort {
             DELETE r
             """;
 
+    /** a sigue a b. MERGE de los nodos por si el USER_REGISTERED aún no se ha aplicado. */
+    private static final String FOLLOWS_CYPHER = """
+            MERGE (a:User {id: $from})
+            MERGE (b:User {id: $to})
+            MERGE (a)-[:FOLLOWS]->(b)
+            """;
+
+    private static final String NOT_FOLLOWS_CYPHER = """
+            MATCH (:User {id: $from})-[r:FOLLOWS]->(:User {id: $to})
+            DELETE r
+            """;
+
+    /**
+     * Amistad: relación sin sentido en el dominio, pero Neo4j necesita uno al crearla. Siempre de userA (el menor) a
+     * userB, así el MERGE no duplica. Para consultarla, sin flecha: (a)-[:FRIENDS_WITH]-(b).
+     */
+    private static final String FRIENDS_CYPHER = """
+            MERGE (a:User {id: $from})
+            MERGE (b:User {id: $to})
+            MERGE (a)-[:FRIENDS_WITH]->(b)
+            """;
+
+    /** Sin flecha: borra la relación la crease quien la crease. */
+    private static final String NOT_FRIENDS_CYPHER = """
+            MATCH (:User {id: $from})-[r:FRIENDS_WITH]-(:User {id: $to})
+            DELETE r
+            """;
+
+    private static final String BLOCKED_CYPHER = """
+            MERGE (a:User {id: $from})
+            MERGE (b:User {id: $to})
+            MERGE (a)-[:BLOCKED]->(b)
+            """;
+
+    private static final String NOT_BLOCKED_CYPHER = """
+            MATCH (:User {id: $from})-[r:BLOCKED]->(:User {id: $to})
+            DELETE r
+            """;
+
     /**
      * Neo4jClient y no UserNeoRepository: los repositorios de Spring Data son @Transactional y, al llamarlos desde
      * ProcessGraphOutboxService, se unirían a su transacción de PostgreSQL. Una excepción de Neo4j la marcaría como
@@ -104,6 +148,11 @@ public class GraphSyncAdapter implements GraphSyncPort {
     /** Para EVENT_JOINED / EVENT_LEFT: el estado real del participante en PostgreSQL, no el que dice el evento. */
     private final EventParticipantRepositoryPort participantRepository;
 
+    /** Para los eventos sociales: igual que con los participantes, manda el estado actual de PostgreSQL. */
+    private final FollowRepositoryPort followRepository;
+    private final FriendshipRepositoryPort friendshipRepository;
+    private final UserBlockRepositoryPort blockRepository;
+
     @Override
     public boolean apply(OutboxEvent event) {
         return switch (event.getEventType()) {
@@ -111,11 +160,9 @@ public class GraphSyncAdapter implements GraphSyncPort {
             case EVENT_CREATED -> applyEvent(event, EVENT_CREATED_CYPHER);
             case EVENT_UPDATED -> applyEvent(event, EVENT_UPDATED_CYPHER);
             case EVENT_JOINED, EVENT_LEFT -> applyParticipant(event);
-            case FRIEND_ADDED -> {
-                log.warn("Evento de grafo {} ({}) aún sin implementar: se queda pendiente", event.getId(),
-                        event.getEventType());
-                yield false;
-            }
+            case FOLLOW_ADDED, FOLLOW_REMOVED -> applyFollow(event);
+            case FRIEND_ADDED, FRIEND_REMOVED -> applyFriendship(event);
+            case USER_BLOCKED, USER_UNBLOCKED -> applyBlock(event);
         };
     }
 
@@ -197,19 +244,80 @@ public class GraphSyncAdapter implements GraphSyncPort {
         UUID eventId = payload.eventId();
         UUID userId = payload.userId();
 
-        boolean joined = isJoined(eventId, userId);
-        for (int attempt = 1; attempt <= MAX_PARTICIPANT_SYNC_ATTEMPTS; attempt++) {
-            writeParticipation(eventId, userId, joined);
-            boolean now = isJoined(eventId, userId);
-            if (now == joined) {
+        return syncWithPostgres(() -> isJoined(eventId, userId),
+                joined -> writeParticipation(eventId, userId, joined),
+                "El participante %s del evento %s".formatted(userId, eventId));
+    }
+
+    /**
+     * FOLLOW_ADDED y FOLLOW_REMOVED se tratan igual (como JOINED/LEFT): el grafo se pone como está el follow ahora en
+     * PostgreSQL. Las solicitudes pendientes no tienen fila en follow, así que nunca llegan al grafo.
+     */
+    private boolean applyFollow(OutboxEvent event) {
+        var payload = JSON.readValue(event.getPayload(), FollowPayload.class);
+        if (payload.followerId() == null || payload.followedId() == null) {
+            throw new IllegalArgumentException("Payload incompleto en el evento " + event.getId());
+        }
+        UUID from = payload.followerId();
+        UUID to = payload.followedId();
+        return syncWithPostgres(() -> followRepository.exists(from, to),
+                follows -> writeRelation(follows ? FOLLOWS_CYPHER : NOT_FOLLOWS_CYPHER, from, to),
+                "El follow %s -> %s".formatted(from, to));
+    }
+
+    /** FRIEND_ADDED y FRIEND_REMOVED: el grafo se pone como está ahora la fila de friendship. */
+    private boolean applyFriendship(OutboxEvent event) {
+        var payload = JSON.readValue(event.getPayload(), FriendshipPayload.class);
+        if (payload.userA() == null || payload.userB() == null) {
+            throw new IllegalArgumentException("Payload incompleto en el evento " + event.getId());
+        }
+        UUID a = payload.userA();
+        UUID b = payload.userB();
+        return syncWithPostgres(() -> friendshipRepository.exists(a, b),
+                friends -> writeRelation(friends ? FRIENDS_CYPHER : NOT_FRIENDS_CYPHER, a, b),
+                "La amistad %s - %s".formatted(a, b));
+    }
+
+    /** USER_BLOCKED y USER_UNBLOCKED: el grafo se pone como está ahora la fila de user_block. */
+    private boolean applyBlock(OutboxEvent event) {
+        var payload = JSON.readValue(event.getPayload(), BlockPayload.class);
+        if (payload.blockerId() == null || payload.blockedId() == null) {
+            throw new IllegalArgumentException("Payload incompleto en el evento " + event.getId());
+        }
+        UUID from = payload.blockerId();
+        UUID to = payload.blockedId();
+        return syncWithPostgres(() -> blockRepository.exists(from, to),
+                blocked -> writeRelation(blocked ? BLOCKED_CYPHER : NOT_BLOCKED_CYPHER, from, to),
+                "El bloqueo %s -> %s".formatted(from, to));
+    }
+
+    /**
+     * Lee el estado en PostgreSQL, lo escribe en Neo4j y lo relee; si ha cambiado entre medias, reaplica. Quien escribe
+     * el último siempre relee después de escribir, así que Neo4j acaba igual que PostgreSQL aunque los eventos se
+     * apliquen desordenados.
+     */
+    private boolean syncWithPostgres(BooleanSupplier stateInPostgres, Consumer<Boolean> writeToGraph, String what) {
+        boolean state = stateInPostgres.getAsBoolean();
+        for (int attempt = 1; attempt <= MAX_SYNC_ATTEMPTS; attempt++) {
+            writeToGraph.accept(state);
+            boolean now = stateInPostgres.getAsBoolean();
+            if (now == state) {
                 return true;
             }
-            joined = now;
+            state = now;
         }
         // Sigue cambiando: excepción normal, el outbox gasta un intento y lo reintenta en la siguiente pasada sin
         // cortar el resto del lote (GraphUnavailableException lo cortaría, y Neo4j sí está disponible)
-        throw new IllegalStateException("El participante %s del evento %s cambia de estado sin parar; se reintentará"
-                .formatted(userId, eventId));
+        throw new IllegalStateException(what + " cambia de estado sin parar; se reintentará");
+    }
+
+    private void writeRelation(String cypher, UUID from, UUID to) {
+        neo4j(() -> neo4j.query(cypher)
+                .bind(from.toString())
+                .to("from")
+                .bind(to.toString())
+                .to("to")
+                .run());
     }
 
     private boolean isJoined(UUID eventId, UUID userId) {
@@ -279,5 +387,17 @@ public class GraphSyncAdapter implements GraphSyncPort {
 
     /** {"eventId": "...", "userId": "..."}: lo escriben JoinEventService y LeaveEventService. */
     private record ParticipantPayload(UUID eventId, UUID userId) {
+    }
+
+    /** {"followerId": "...", "followedId": "..."}: lo escribe SocialOutbox. */
+    private record FollowPayload(UUID followerId, UUID followedId) {
+    }
+
+    /** {"userA": "...", "userB": "..."} ordenados como en friendship: lo escribe SocialOutbox. */
+    private record FriendshipPayload(UUID userA, UUID userB) {
+    }
+
+    /** {"blockerId": "...", "blockedId": "..."}: lo escribe SocialOutbox. */
+    private record BlockPayload(UUID blockerId, UUID blockedId) {
     }
 }

@@ -20,6 +20,7 @@ import com.revibe.backend.domain.exception.SocialRelationNotFoundException;
 import com.revibe.backend.domain.exception.UserNotFoundException;
 import com.revibe.backend.domain.model.FollowRequest;
 import com.revibe.backend.domain.model.FollowRequestStatus;
+import com.revibe.backend.domain.model.OutboxEventType;
 import com.revibe.backend.domain.model.User;
 import com.revibe.backend.domain.model.UserStatus;
 import java.time.Clock;
@@ -82,6 +83,9 @@ class FollowServiceTest {
         assertThat(social.followRepository.exists(me, other)).isTrue();
         assertThat(social.areFriends(me, other)).isFalse(); // solo en un sentido
         verify(requests, never()).save(any());
+        assertThat(social.outboxTypes()).containsExactly(OutboxEventType.FOLLOW_ADDED);
+        assertThat(social.outboxEvents.getFirst().getPayload())
+                .isEqualTo("{\"followerId\":\"%s\",\"followedId\":\"%s\"}".formatted(me, other));
     }
 
     @Test
@@ -91,6 +95,8 @@ class FollowServiceTest {
         service.follow(follow(me, other));
 
         assertThat(social.areFriends(me, other)).isTrue();
+        assertThat(social.outboxTypes()).containsExactly(OutboxEventType.FOLLOW_ADDED, OutboxEventType.FOLLOW_ADDED,
+                OutboxEventType.FRIEND_ADDED);
     }
 
     @Test
@@ -105,6 +111,8 @@ class FollowServiceTest {
         assertThat(saved.getValue().getReceiverId()).isEqualTo(other);
         assertThat(saved.getValue().isPending()).isTrue();
         assertThat(social.followRepository.exists(me, other)).isFalse();
+        // Hasta que la acepte no le sigue, tampoco en el grafo
+        assertThat(social.outboxEvents).isEmpty();
     }
 
     @Test
@@ -144,8 +152,12 @@ class FollowServiceTest {
         service.follow(follow(me, other));
         service.follow(follow(other, me));
 
+        social.outboxEvents.clear();
+
         service.unfollow(follow(me, other));
 
+        assertThat(social.outboxTypes()).containsExactly(OutboxEventType.FOLLOW_REMOVED,
+                OutboxEventType.FRIEND_REMOVED);
         assertThat(social.areFriends(me, other)).isFalse();
         assertThat(social.followRepository.exists(other, me)).isTrue(); // el otro me sigue siguiendo
     }
