@@ -77,10 +77,13 @@ public class FollowController {
     @Operation(summary = "Seguidores y seguidos", description = "Cuántos siguen al usuario y a cuántos sigue.")
     @ApiResponse(responseCode = "200", description = "Contadores")
     @ApiResponse(responseCode = "401", description = "Sin token o token no válido")
+    @ApiResponse(responseCode = "404", description = "El usuario no existe, no está activo o hay un bloqueo", content = @Content(mediaType = "application/problem+json"))
     @GetMapping("/{userId}/follow-stats")
     public FollowStatsResponse stats(@PathVariable
-    UUID userId) {
-        return FollowStatsResponse.from(followUseCase.stats(userId));
+    UUID userId,
+            @Parameter(hidden = true) @AuthenticationPrincipal
+            UUID me) {
+        return FollowStatsResponse.from(followUseCase.stats(new SocialTargetCommand(me, userId)));
     }
 
     @Operation(summary = "Mis amigos", description = "Usuarios a los que sigues y que te siguen.")

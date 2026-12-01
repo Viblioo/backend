@@ -16,6 +16,12 @@ public interface FollowRequestUseCase {
     /** Solo el emisor. */
     FollowRequest cancel(CancelFollowRequestCommand command);
 
+    /**
+     * Acepta todas las solicitudes pendientes que ha recibido el usuario. Al pasar la cuenta a pública: ya no hay nada
+     * que aprobar y, si se quedasen pendientes, convivirían con follows directos.
+     */
+    void acceptAllReceived(UUID receiverId);
+
     /** Pendientes que ha recibido el usuario, las más recientes primero. */
     List<FollowRequest> findReceived(UUID userId);
 

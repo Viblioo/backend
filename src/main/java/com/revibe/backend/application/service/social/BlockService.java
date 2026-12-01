@@ -3,6 +3,7 @@ package com.revibe.backend.application.service.social;
 import com.revibe.backend.application.ports.input.social.BlockUseCase;
 import com.revibe.backend.application.ports.input.social.SocialTargetCommand;
 import com.revibe.backend.application.ports.output.social.FollowRequestRepositoryPort;
+import com.revibe.backend.application.ports.output.social.SocialLockPort;
 import com.revibe.backend.application.ports.output.social.UserBlockRepositoryPort;
 import com.revibe.backend.domain.model.UserBlock;
 import java.time.Clock;
@@ -22,6 +23,7 @@ public class BlockService implements BlockUseCase {
     private final FollowGraph followGraph;
     private final SocialTargets targets;
     private final SocialOutbox outbox;
+    private final SocialLockPort lock;
     private final Clock clock;
 
     @Override
@@ -30,6 +32,9 @@ public class BlockService implements BlockUseCase {
         UUID userId = command.userId();
         UUID targetId = command.targetId();
         targets.requireOtherExisting(userId, targetId);
+        // Un follow o una solicitud simultáneos esperan a este bloqueo y luego ven que hay bloqueo (404); o el bloqueo
+        // espera a que acaben y luego los borra. Nunca quedan los dos.
+        lock.lockPair(userId, targetId);
 
         // Si ya estaba bloqueado no se hace nada (idempotente)
         if (!blockRepository.exists(userId, targetId)) {

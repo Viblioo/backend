@@ -65,4 +65,9 @@ public class FollowRequestPersistenceAdapter implements FollowRequestRepositoryP
                 .map(mapper::toDomain)
                 .toList();
     }
+
+    @Override
+    public List<UUID> findPendingSenderIds(UUID receiverId) {
+        return jpaRepository.findSenderIdsByReceiverIdAndStatus(receiverId, FollowRequestStatus.PENDING);
+    }
 }

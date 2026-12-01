@@ -13,11 +13,17 @@ import com.revibe.backend.support.IntegrationTest;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -150,6 +156,7 @@ class SocialFlowIntegrationTest extends IntegrationTest {
                 .andExpect(jsonPath("$.following").value(0));
         // Para el bloqueado, el que le bloqueó "no existe"
         call(luis, post("/api/v1/users/{id}/follow", ana.id())).andExpect(status().isNotFound());
+        call(luis, get("/api/v1/users/{id}/follow-stats", ana.id())).andExpect(status().isNotFound());
 
         call(ana, delete("/api/v1/users/{id}/block", luis.id())).andExpect(status().isNoContent());
         call(luis, post("/api/v1/users/{id}/follow", ana.id())).andExpect(status().isOk());
@@ -163,6 +170,45 @@ class SocialFlowIntegrationTest extends IntegrationTest {
         call(ana, post("/api/v1/users/{id}/block", ana.id())).andExpect(status().isBadRequest());
         call(ana, post("/api/v1/users/{id}/follow", UUID.randomUUID())).andExpect(status().isNotFound());
         mvc.perform(get("/api/v1/users/me/friends")).andExpect(status().isUnauthorized());
+        call(ana, get("/api/v1/users/{id}/follow-stats", UUID.randomUUID())).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void goingPublicAcceptsPendingRequests() throws Exception {
+        var ana = user(false);
+        var luis = user(true);
+        call(ana, post("/api/v1/users/{id}/follow", luis.id())).andExpect(jsonPath("$.status").value("requested"));
+
+        call(luis, post("/api/v1/users/me/visibility").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"isPrivate\":false}")).andExpect(status().is2xxSuccessful());
+
+        call(luis, get("/api/v1/follow-requests/received")).andExpect(jsonPath("$.length()").value(0));
+        call(luis, get("/api/v1/users/{id}/follow-stats", luis.id())).andExpect(jsonPath("$.followers").value(1));
+        assertThat(followAddedEvents(ana.id(), luis.id())).isEqualTo(1);
+        call(ana, post("/api/v1/users/{id}/follow", luis.id())).andExpect(status().isConflict());
+    }
+
+    @Test
+    void simultaneousReciprocalFollowsStillMakeFriends() throws Exception {
+        // Sin el candado por pareja, cada transacción no ve el follow del otro y a veces no se crea la amistad
+        for (int i = 0; i < 10; i++) {
+            var ana = user(false);
+            var luis = user(false);
+            var start = new CountDownLatch(1);
+            try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
+                Future<Integer> first = pool.submit(() -> followAfter(start, ana, luis));
+                Future<Integer> second = pool.submit(() -> followAfter(start, luis, ana));
+                start.countDown();
+                assertThat(first.get(10, TimeUnit.SECONDS)).isEqualTo(200);
+                assertThat(second.get(10, TimeUnit.SECONDS)).isEqualTo(200);
+            }
+            call(ana, get("/api/v1/users/me/friends")).andExpect(jsonPath("$.userIds[0]").value(luis.id().toString()));
+        }
+    }
+
+    private int followAfter(CountDownLatch start, TestUser from, TestUser to) throws Exception {
+        start.await();
+        return call(from, post("/api/v1/users/{id}/follow", to.id())).andReturn().getResponse().getStatus();
     }
 
     private record TestUser(UUID id, String token) {

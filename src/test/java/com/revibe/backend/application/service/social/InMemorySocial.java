@@ -3,6 +3,7 @@ package com.revibe.backend.application.service.social;
 import com.revibe.backend.application.ports.output.outbox.GraphOutboxPort;
 import com.revibe.backend.application.ports.output.social.FollowRepositoryPort;
 import com.revibe.backend.application.ports.output.social.FriendshipRepositoryPort;
+import com.revibe.backend.application.ports.output.social.SocialLockPort;
 import com.revibe.backend.domain.model.Follow;
 import com.revibe.backend.domain.model.Friendship;
 import com.revibe.backend.domain.model.OutboxEvent;
@@ -91,6 +92,28 @@ class InMemorySocial {
             return event;
         }
     };
+
+    /** Candados pedidos, en orden: parejas o "request:<id>". */
+    final List<String> locks = new ArrayList<>();
+
+    final SocialLockPort lock = new SocialLockPort() {
+        @Override
+        public void lockPair(UUID a, UUID b) {
+            Pair ordered = key(a, b);
+            locks.add(ordered.a() + "|" + ordered.b());
+        }
+
+        @Override
+        public void lockPairOfRequest(UUID requestId) {
+            locks.add("request:" + requestId);
+        }
+    };
+
+    /** Lo que se apuntaría para el candado de la pareja {a, b}. */
+    static String pairLock(UUID a, UUID b) {
+        Pair ordered = key(a, b);
+        return ordered.a() + "|" + ordered.b();
+    }
 
     final SocialOutbox outbox = new SocialOutbox(outboxPort);
 

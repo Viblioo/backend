@@ -18,6 +18,7 @@ import com.revibe.backend.domain.model.Follow;
 import com.revibe.backend.domain.model.FollowRequest;
 import com.revibe.backend.domain.model.FollowRequestStatus;
 import com.revibe.backend.domain.model.OutboxEventType;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,7 +42,7 @@ class FollowRequestServiceTest {
     @BeforeEach
     void setUp() {
         social = new InMemorySocial();
-        service = new FollowRequestService(requests, social.followGraph, CLOCK);
+        service = new FollowRequestService(requests, social.followGraph, social.lock, CLOCK);
         lenient().when(requests.save(any())).thenAnswer(inv -> inv.getArgument(0));
     }
 
@@ -127,5 +128,49 @@ class FollowRequestServiceTest {
 
         assertThatThrownBy(() -> service.reject(new RespondFollowRequestCommand(me, requestId)))
                 .isInstanceOf(SocialRelationNotFoundException.class);
+    }
+
+    @Test
+    void transitionsLockThePairBeforeReadingTheRequest() {
+        // Al leer la solicitud el candado ya tiene que estar cogido
+        when(requests.findById(requestId)).thenAnswer(inv -> {
+            assertThat(social.locks).isNotEmpty().last().isEqualTo("request:" + requestId);
+            return Optional.of(pending(requestId, other, me));
+        });
+
+        service.accept(new RespondFollowRequestCommand(me, requestId));
+        service.cancel(new CancelFollowRequestCommand(other, requestId));
+        assertThat(social.locks).hasSize(2);
+    }
+
+    @Test
+    void acceptAllReceivedAcceptsEveryPendingRequest() {
+        UUID third = UUID.randomUUID();
+        FollowRequest fromOther = pending(UUID.randomUUID(), other, me);
+        FollowRequest fromThird = pending(UUID.randomUUID(), third, me);
+        when(requests.findPendingSenderIds(me)).thenReturn(List.of(other, third));
+        when(requests.findPending(other, me)).thenReturn(Optional.of(fromOther));
+        when(requests.findPending(third, me)).thenReturn(Optional.of(fromThird));
+
+        service.acceptAllReceived(me);
+
+        assertThat(fromOther.getStatus()).isEqualTo(FollowRequestStatus.ACCEPTED);
+        assertThat(fromThird.getStatus()).isEqualTo(FollowRequestStatus.ACCEPTED);
+        assertThat(social.followRepository.exists(other, me)).isTrue();
+        assertThat(social.followRepository.exists(third, me)).isTrue();
+        assertThat(social.locks).containsExactly(InMemorySocial.pairLock(other, me),
+                InMemorySocial.pairLock(third, me));
+    }
+
+    @Test
+    void acceptAllSkipsRequestsAnsweredWhileWaitingForTheLock() {
+        // El id salió en la lista, pero al leer con el candado ya no está pendiente (se canceló o hubo un bloqueo)
+        when(requests.findPendingSenderIds(me)).thenReturn(List.of(other));
+        when(requests.findPending(other, me)).thenReturn(Optional.empty());
+
+        service.acceptAllReceived(me);
+
+        assertThat(social.follows).isEmpty();
+        assertThat(social.outboxEvents).isEmpty();
     }
 }

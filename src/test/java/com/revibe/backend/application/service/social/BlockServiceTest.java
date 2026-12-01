@@ -56,7 +56,7 @@ class BlockServiceTest {
     void setUp() {
         social = new InMemorySocial();
         service = new BlockService(blocks, requests, social.followGraph, new SocialTargets(users, socialGraph),
-                social.outbox, CLOCK);
+                social.outbox, social.lock, CLOCK);
         command = new SocialTargetCommand(me, other);
     }
 
@@ -82,6 +82,7 @@ class BlockServiceTest {
         // La amistad solo se apunta una vez: al quitar el segundo follow ya no existe
         assertThat(social.outboxTypes()).containsExactly(OutboxEventType.USER_BLOCKED,
                 OutboxEventType.FOLLOW_REMOVED, OutboxEventType.FRIEND_REMOVED, OutboxEventType.FOLLOW_REMOVED);
+        assertThat(social.locks).containsExactly(InMemorySocial.pairLock(me, other));
     }
 
     @Test

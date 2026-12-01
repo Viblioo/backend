@@ -4,6 +4,7 @@ import com.revibe.backend.application.ports.input.social.CancelFollowRequestComm
 import com.revibe.backend.application.ports.input.social.FollowRequestUseCase;
 import com.revibe.backend.application.ports.input.social.RespondFollowRequestCommand;
 import com.revibe.backend.application.ports.output.social.FollowRequestRepositoryPort;
+import com.revibe.backend.application.ports.output.social.SocialLockPort;
 import com.revibe.backend.domain.exception.SocialRelationNotFoundException;
 import com.revibe.backend.domain.model.FollowRequest;
 import java.time.Clock;
@@ -15,27 +16,30 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * Cada transición coge antes el candado de la pareja y después lee la solicitud: si aceptar y cancelar llegan a la vez,
+ * la segunda ve el estado que dejó la primera y falla con 409 en vez de pisarlo.
+ */
 @Service
 @RequiredArgsConstructor
 public class FollowRequestService implements FollowRequestUseCase {
 
     private final FollowRequestRepositoryPort requestRepository;
     private final FollowGraph followGraph;
+    private final SocialLockPort lock;
     private final Clock clock;
 
     @Override
     @Transactional
     public FollowRequest accept(RespondFollowRequestCommand command) {
-        FollowRequest request = findReceivedBy(command.receiverId(), command.requestId());
-        request.accept(Instant.now(clock));
-        FollowRequest saved = requestRepository.save(request);
-        followGraph.startFollowing(saved.getSenderId(), saved.getReceiverId());
-        return saved;
+        lock.lockPairOfRequest(command.requestId());
+        return accept(findReceivedBy(command.receiverId(), command.requestId()));
     }
 
     @Override
     @Transactional
     public FollowRequest reject(RespondFollowRequestCommand command) {
+        lock.lockPairOfRequest(command.requestId());
         FollowRequest request = findReceivedBy(command.receiverId(), command.requestId());
         request.reject(Instant.now(clock));
         return requestRepository.save(request);
@@ -44,9 +48,21 @@ public class FollowRequestService implements FollowRequestUseCase {
     @Override
     @Transactional
     public FollowRequest cancel(CancelFollowRequestCommand command) {
+        lock.lockPairOfRequest(command.requestId());
         FollowRequest request = find(command.requestId(), r -> r.getSenderId().equals(command.senderId()));
         request.cancel(Instant.now(clock));
         return requestRepository.save(request);
+    }
+
+    @Override
+    @Transactional
+    public void acceptAllReceived(UUID receiverId) {
+        // Primero los ids y luego, ya con el candado de cada pareja, la solicitud: si entretanto se canceló (o un
+        // bloqueo la canceló), findPending ya no la devuelve
+        requestRepository.findPendingSenderIds(receiverId).forEach(senderId -> {
+            lock.lockPair(senderId, receiverId);
+            requestRepository.findPending(senderId, receiverId).ifPresent(this::accept);
+        });
     }
 
     @Override
@@ -57,6 +73,14 @@ public class FollowRequestService implements FollowRequestUseCase {
     @Override
     public List<FollowRequest> findSent(UUID userId) {
         return requestRepository.findPendingSentBy(userId);
+    }
+
+    /** Con el candado de la pareja ya cogido. */
+    private FollowRequest accept(FollowRequest request) {
+        request.accept(Instant.now(clock));
+        FollowRequest saved = requestRepository.save(request);
+        followGraph.startFollowing(saved.getSenderId(), saved.getReceiverId());
+        return saved;
     }
 
     /** Aceptar y rechazar: solo quien la recibió. */

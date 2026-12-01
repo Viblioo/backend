@@ -15,6 +15,9 @@ import org.springframework.stereotype.Component;
  * <p>
  * Solo se llega a startFollowing cuando el follow es efectivo: cuenta pública o solicitud aceptada. Una solicitud
  * pendiente no pasa por aquí y no aparece en el grafo.
+ * <p>
+ * Quien llama tiene que haber cogido el candado de la pareja ({@code SocialLockPort}): si no, dos follows mutuos
+ * simultáneos no verían el follow inverso del otro y no crearían la amistad.
  */
 @Component
 @RequiredArgsConstructor

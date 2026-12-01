@@ -20,4 +20,10 @@ public interface FollowRequestRepositoryPort {
 
     /** Pendientes que ha enviado {@code userId}, las más recientes primero. */
     List<FollowRequest> findPendingSentBy(UUID userId);
+
+    /**
+     * Ids de quienes tienen una solicitud pendiente hacia {@code receiverId}. Solo los ids, sin cargar las solicitudes:
+     * se usan para coger el candado de cada pareja antes de leerlas.
+     */
+    List<UUID> findPendingSenderIds(UUID receiverId);
 }

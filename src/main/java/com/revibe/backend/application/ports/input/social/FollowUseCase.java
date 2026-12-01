@@ -1,12 +1,11 @@
 package com.revibe.backend.application.ports.input.social;
 
-import java.util.UUID;
-
 public interface FollowUseCase {
 
     /**
      * {@code userId} quiere seguir a {@code targetId}. Cuenta pública: le sigue ya (y si el otro ya le seguía, pasan a
-     * ser amigos). Cuenta privada: se crea una solicitud de seguimiento. 409 si ya le sigue o ya lo ha pedido.
+     * ser amigos); si quedaba una solicitud pendiente de cuando era privada, se acepta. Cuenta privada: se crea una
+     * solicitud de seguimiento, 409 si ya la había. 409 si ya le sigue.
      */
     FollowOutcome follow(SocialTargetCommand command);
 
@@ -16,5 +15,9 @@ public interface FollowUseCase {
     /** Quita a {@code targetId} de tus seguidores; si eran amigos, dejan de serlo. 404 si no te seguía. */
     void removeFollower(SocialTargetCommand command);
 
-    FollowStats stats(UUID userId);
+    /**
+     * Seguidores y seguidos de {@code targetId}, visto por {@code userId}. Los propios siempre; los de otro, 404 si no
+     * existe, no está activo o hay un bloqueo en algún sentido.
+     */
+    FollowStats stats(SocialTargetCommand command);
 }

@@ -66,7 +66,7 @@ class FollowServiceTest {
     void setUp() {
         social = new InMemorySocial();
         service = new FollowService(social.followRepository, requests, users, social.followGraph,
-                new SocialTargets(users, socialGraph));
+                new SocialTargets(users, socialGraph), social.lock, CLOCK);
         lenient().when(users.findById(any()))
                 .thenAnswer(inv -> Optional.of(user(inv.getArgument(0),
                         UserStatus.ACTIVE)));
@@ -189,6 +189,41 @@ class FollowServiceTest {
         service.follow(follow(third, me));
         service.follow(follow(me, other));
 
-        assertThat(service.stats(me)).isEqualTo(new FollowStats(2, 1));
+        assertThat(service.stats(follow(me, me))).isEqualTo(new FollowStats(2, 1));
+        assertThat(service.stats(follow(other, me))).isEqualTo(new FollowStats(2, 1));
+    }
+
+    @Test
+    void statsOfABlockedOrMissingUserAre404() {
+        when(socialGraph.isBlockedEitherWay(me, other)).thenReturn(true);
+        assertThatThrownBy(() -> service.stats(follow(me, other))).isInstanceOf(UserNotFoundException.class);
+
+        UUID missing = UUID.randomUUID();
+        when(users.findById(missing)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.stats(follow(me, missing))).isInstanceOf(UserNotFoundException.class);
+    }
+
+    @Test
+    void everyChangeTakesThePairLockFirst() {
+        service.follow(follow(me, other));
+        service.unfollow(follow(me, other));
+        service.follow(follow(other, me));
+        service.removeFollower(follow(me, other));
+
+        assertThat(social.locks).hasSize(4).containsOnly(InMemorySocial.pairLock(me, other));
+    }
+
+    @Test
+    void followingAnAccountThatWentPublicAcceptsTheOldRequest() {
+        // Era privada cuando se pidió; ahora es pública
+        FollowRequest old = pending(UUID.randomUUID(), me, other);
+        when(requests.findPending(me, other)).thenReturn(Optional.of(old));
+
+        assertThat(service.follow(follow(me, other))).isEqualTo(FollowOutcome.FOLLOWING);
+
+        verify(requests).save(old);
+        assertThat(old.getStatus()).isEqualTo(FollowRequestStatus.ACCEPTED);
+        assertThat(old.getRespondedAt()).isEqualTo(NOW);
+        assertThat(social.followRepository.exists(me, other)).isTrue();
     }
 }
