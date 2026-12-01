@@ -5,5 +5,5 @@ package com.revibe.backend.domain.model;
  * VARCHAR(40): ningún nombre puede pasar de 40 caracteres.
  */
 public enum OutboxEventType {
-    FRIEND_ADDED, EVENT_CREATED, USER_REGISTERED, EVENT_UPDATED
+    FRIEND_ADDED, EVENT_CREATED, USER_REGISTERED, EVENT_UPDATED, EVENT_LEFT, EVENT_JOINED
 }

@@ -24,6 +24,11 @@ public class EventParticipantPersistenceAdapter implements EventParticipantRepos
     }
 
     @Override
+    public Optional<ParticipantStatus> findStatus(UUID eventId, UUID userId) {
+        return jpaRepository.findStatusById(new EventParticipantId(eventId, userId));
+    }
+
+    @Override
     public EventParticipant save(EventParticipant participant) {
         return mapper.toDomain(jpaRepository.saveAndFlush(mapper.toEntity(participant)));
     }
