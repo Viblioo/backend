@@ -6,6 +6,7 @@ import com.revibe.backend.application.ports.input.event.CreateEventUseCase;
 import com.revibe.backend.application.ports.output.event.EventParticipantRepositoryPort;
 import com.revibe.backend.application.ports.output.event.EventRepositoryPort;
 import com.revibe.backend.application.ports.output.outbox.GraphOutboxPort;
+import com.revibe.backend.application.ports.output.storage.FileStoragePort;
 import com.revibe.backend.domain.exception.InvalidEventDataException;
 import com.revibe.backend.domain.model.*;
 import java.time.Clock;
@@ -28,6 +29,7 @@ public class CreateEventService implements CreateEventUseCase {
     private final EventRepositoryPort eventRepository;
     private final EventParticipantRepositoryPort participantRepository;
     private final GraphOutboxPort outboxRepository;
+    private final FileStoragePort fileStorage;
     private final Clock clock;
 
     @Override
@@ -77,9 +79,7 @@ public class CreateEventService implements CreateEventUseCase {
                         saved.getLat(), saved.getLon());
 
         outboxRepository.save(OutboxEvent.pending(OutboxEventType.EVENT_CREATED, payload));
-
-        // Provisional: cuando tengáis R2 → fileStorage.getUrl(saved.getCoverKey())
-        var coverUrl = saved.getCoverKey();
+        var coverUrl = fileStorage.getUrl(saved.getCoverKey());
 
         return new CreateEventResult(saved, coverUrl);
     }

@@ -61,6 +61,9 @@ revibe:
   activation:
     success-url: ${ACTIVATION_SUCCESS_URL:/activation/success.html}
     error-url: ${ACTIVATION_ERROR_URL:/activation/error.html}
+  storage:
+    # Base de las URLs de los ficheros subidos (portadas...): URL pública del bucket de R2 o del CDN.
+    public-base-url: ${STORAGE_PUBLIC_BASE_URL:http://localhost:8080/files}
   two-factor:
     # Clave AES-256 (32 bytes en Base64) con la que se cifran los secretos TOTP en user_2fa.
     # Generar con: openssl rand -base64 32. Si se pierde, los usuarios con 2FA no podrán entrar.

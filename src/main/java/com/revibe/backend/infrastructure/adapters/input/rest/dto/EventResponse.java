@@ -7,9 +7,10 @@ import java.util.Locale;
 import java.util.UUID;
 
 /**
- * Lo que devolvemos al cliente al crear un evento. La portada se devuelve como URL, nunca la coverKey en bruto.
+ * Un evento tal como lo devolvemos al cliente (al crearlo, editarlo y verlo). La portada se devuelve como URL, nunca la
+ * coverKey en bruto.
  */
-public record CreateEventResponse(
+public record EventResponse(
         UUID id,
         UUID ownerId,
         String title,
@@ -28,8 +29,8 @@ public record CreateEventResponse(
         Instant createdAt,
         Instant updatedAt) {
 
-    public static CreateEventResponse from(Event event, String coverUrl) {
-        return new CreateEventResponse(
+    public static EventResponse from(Event event, String coverUrl) {
+        return new EventResponse(
                 event.getId(),
                 event.getOwnerId(),
                 event.getTitle(),
