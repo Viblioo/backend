@@ -11,6 +11,7 @@ import com.revibe.backend.application.ports.input.event.UpdateEventCommand;
 import com.revibe.backend.application.ports.output.event.EventParticipantRepositoryPort;
 import com.revibe.backend.application.ports.output.event.EventRepositoryPort;
 import com.revibe.backend.application.ports.output.outbox.GraphOutboxPort;
+import com.revibe.backend.application.ports.output.storage.FileStoragePort;
 import com.revibe.backend.application.service.event.UpdateEventService;
 import com.revibe.backend.domain.exception.EventNotEditableException;
 import com.revibe.backend.domain.exception.EventNotFoundException;
@@ -49,12 +50,14 @@ class UpdateEventServiceTest {
     private EventParticipantRepositoryPort participantRepository;
     @Mock
     private GraphOutboxPort outbox;
+    @Mock
+    private FileStoragePort fileStorage;
 
     private UpdateEventService service;
 
     @BeforeEach
     void setUp() {
-        service = new UpdateEventService(eventRepository, participantRepository, outbox,
+        service = new UpdateEventService(eventRepository, participantRepository, outbox, fileStorage,
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
 

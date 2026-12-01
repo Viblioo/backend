@@ -6,6 +6,7 @@ import com.revibe.backend.application.ports.input.event.UpdateEventUseCase;
 import com.revibe.backend.application.ports.output.event.EventParticipantRepositoryPort;
 import com.revibe.backend.application.ports.output.event.EventRepositoryPort;
 import com.revibe.backend.application.ports.output.outbox.GraphOutboxPort;
+import com.revibe.backend.application.ports.output.storage.FileStoragePort;
 import com.revibe.backend.domain.exception.EventNotEditableException;
 import com.revibe.backend.domain.exception.EventNotFoundException;
 import com.revibe.backend.domain.exception.InvalidEventDataException;
@@ -29,6 +30,7 @@ public class UpdateEventService implements UpdateEventUseCase {
     private final EventRepositoryPort eventRepository;
     private final EventParticipantRepositoryPort participantRepository;
     private final GraphOutboxPort outboxRepository;
+    private final FileStoragePort fileStorage;
     private final Clock clock;
 
     @Override
@@ -66,9 +68,7 @@ public class UpdateEventService implements UpdateEventUseCase {
                         saved.getLat(), saved.getLon());
 
         outboxRepository.save(OutboxEvent.pending(OutboxEventType.EVENT_UPDATED, payload));
-
-        // Provisional: cuando tengáis object storage → fileStorage.getUrl(saved.getCoverKey())
-        var coverUrl = saved.getCoverKey();
+        var coverUrl = fileStorage.getUrl(saved.getCoverKey());
 
         return new UpdateEventResult(saved, coverUrl);
     }
