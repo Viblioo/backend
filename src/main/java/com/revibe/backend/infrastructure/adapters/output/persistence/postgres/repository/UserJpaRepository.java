@@ -53,6 +53,10 @@ public interface UserJpaRepository extends JpaRepository<UserEntity, UUID> {
     UUID after, @Param("limit")
     int limit);
 
+    @Query("select u.isPrivate from UserEntity u where u.id = :id")
+    Optional<Boolean> findIsPrivateById(@Param("id")
+    UUID id);
+
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("update UserEntity u set u.isPrivate = :isPrivate where u.id = :id")
     int updateIsPrivate(@Param("id")
