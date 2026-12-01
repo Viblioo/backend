@@ -81,6 +81,11 @@ public class UserPersistenceAdapter implements UserRepositoryPort {
         return jpaRepository.updateIsPrivate(userId, isPrivate) == 1; //devuelve las filas cambiadas, si es == 1, se ha podido modificar
     }
 
+    @Override
+    public boolean isPrivate(UUID userId) {
+        return jpaRepository.findIsPrivateById(userId).orElse(false);
+    }
+
     //transofrm database exceptions (500) to business logic exceptions (409)
     private RuntimeException translate(DataIntegrityViolationException ex) {
         if (ex.getCause() instanceof ConstraintViolationException cve && cve.getConstraintName() != null) {

@@ -160,6 +160,20 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return pd;
     }
 
+    @ExceptionHandler(SocialRelationNotFoundException.class)
+    public ProblemDetail handleSocialRelationNotFound(SocialRelationNotFoundException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        pd.setTitle("No encontrado");
+        return pd;
+    }
+
+    @ExceptionHandler(SocialRelationConflictException.class)
+    public ProblemDetail handleSocialRelationConflict(SocialRelationConflictException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        pd.setTitle("Conflicto con la relación");
+        return pd;
+    }
+
     /** Errores de @Valid: devolvemos un mapa campo -> mensaje para que la app los pinte. */
     @Override
     protected ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException ex,

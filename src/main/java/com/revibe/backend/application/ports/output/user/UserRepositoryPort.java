@@ -40,4 +40,7 @@ public interface UserRepositoryPort {
     List<UUID> findActiveIdsAfter(UUID afterId, int limit);
 
     boolean updateIsPrivate(UUID userId, boolean isPrivate);
+
+    /** true si la cuenta es privada. false también si el usuario no existe. */
+    boolean isPrivate(UUID userId);
 }
