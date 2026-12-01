@@ -1,0 +1,126 @@
+package com.revibe.backend.application.service.social;
+
+import static com.revibe.backend.application.service.social.FollowServiceTest.CLOCK;
+import static com.revibe.backend.application.service.social.FollowServiceTest.NOW;
+import static com.revibe.backend.application.service.social.FollowServiceTest.pending;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.when;
+
+import com.revibe.backend.application.ports.input.social.CancelFollowRequestCommand;
+import com.revibe.backend.application.ports.input.social.RespondFollowRequestCommand;
+import com.revibe.backend.application.ports.output.social.FollowRequestRepositoryPort;
+import com.revibe.backend.domain.exception.SocialRelationConflictException;
+import com.revibe.backend.domain.exception.SocialRelationNotFoundException;
+import com.revibe.backend.domain.model.Follow;
+import com.revibe.backend.domain.model.FollowRequest;
+import com.revibe.backend.domain.model.FollowRequestStatus;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+@ExtendWith(MockitoExtension.class)
+class FollowRequestServiceTest {
+
+    @Mock
+    FollowRequestRepositoryPort requests;
+
+    InMemorySocial social;
+    FollowRequestService service;
+    final UUID me = UUID.randomUUID(); // cuenta privada que recibe la solicitud
+    final UUID other = UUID.randomUUID();
+    final UUID requestId = UUID.randomUUID();
+
+    @BeforeEach
+    void setUp() {
+        social = new InMemorySocial();
+        service = new FollowRequestService(requests, social.followGraph, CLOCK);
+        lenient().when(requests.save(any())).thenAnswer(inv -> inv.getArgument(0));
+    }
+
+    void requestFromOtherToMe() {
+        when(requests.findById(requestId)).thenReturn(Optional.of(pending(requestId, other, me)));
+    }
+
+    @Test
+    void acceptingCreatesTheFollow() {
+        requestFromOtherToMe();
+
+        FollowRequest result = service.accept(new RespondFollowRequestCommand(me, requestId));
+
+        assertThat(result.getStatus()).isEqualTo(FollowRequestStatus.ACCEPTED);
+        assertThat(result.getRespondedAt()).isEqualTo(NOW);
+        assertThat(social.followRepository.exists(other, me)).isTrue();
+        assertThat(social.areFriends(me, other)).isFalse();
+    }
+
+    @Test
+    void acceptingWhenIAlreadyFollowThemMakesUsFriends() {
+        social.followRepository.save(Follow.of(me, other));
+        requestFromOtherToMe();
+
+        service.accept(new RespondFollowRequestCommand(me, requestId));
+
+        assertThat(social.areFriends(me, other)).isTrue();
+    }
+
+    @Test
+    void senderCannotAcceptTheirOwnRequest() {
+        requestFromOtherToMe();
+
+        assertThatThrownBy(() -> service.accept(new RespondFollowRequestCommand(other, requestId)))
+                .isInstanceOf(SocialRelationNotFoundException.class);
+        assertThat(social.follows).isEmpty();
+    }
+
+    @Test
+    void acceptingAnAnsweredRequestIsConflict() {
+        when(requests.findById(requestId)).thenReturn(
+                Optional.of(new FollowRequest(requestId, other, me, FollowRequestStatus.REJECTED, NOW, NOW)));
+
+        assertThatThrownBy(() -> service.accept(new RespondFollowRequestCommand(me, requestId)))
+                .isInstanceOf(SocialRelationConflictException.class);
+    }
+
+    @Test
+    void rejectingDoesNotFollow() {
+        requestFromOtherToMe();
+
+        assertThat(service.reject(new RespondFollowRequestCommand(me, requestId)).getStatus())
+                .isEqualTo(FollowRequestStatus.REJECTED);
+        assertThat(social.follows).isEmpty();
+    }
+
+    @Test
+    void senderCannotRejectTheirOwnRequest() {
+        requestFromOtherToMe();
+
+        assertThatThrownBy(() -> service.reject(new RespondFollowRequestCommand(other, requestId)))
+                .isInstanceOf(SocialRelationNotFoundException.class);
+    }
+
+    @Test
+    void onlyTheSenderCanCancel() {
+        requestFromOtherToMe();
+
+        // El receptor no cancela: acepta o rechaza
+        assertThatThrownBy(() -> service.cancel(new CancelFollowRequestCommand(me, requestId)))
+                .isInstanceOf(SocialRelationNotFoundException.class);
+        assertThat(service.cancel(new CancelFollowRequestCommand(other, requestId)).getStatus())
+                .isEqualTo(FollowRequestStatus.CANCELLED);
+    }
+
+    @Test
+    void unknownRequestIs404() {
+        when(requests.findById(requestId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.reject(new RespondFollowRequestCommand(me, requestId)))
+                .isInstanceOf(SocialRelationNotFoundException.class);
+    }
+}

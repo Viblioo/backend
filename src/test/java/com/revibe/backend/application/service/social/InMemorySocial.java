@@ -1,0 +1,85 @@
+package com.revibe.backend.application.service.social;
+
+import com.revibe.backend.application.ports.output.social.FollowRepositoryPort;
+import com.revibe.backend.application.ports.output.social.FriendshipRepositoryPort;
+import com.revibe.backend.domain.model.Follow;
+import com.revibe.backend.domain.model.Friendship;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+/** Follows y amistades en memoria para comprobar la regla "seguimiento mutuo = amigos" sin mocks. */
+class InMemorySocial {
+
+    record Pair(UUID a, UUID b) {
+    }
+
+    final Set<Pair> follows = new HashSet<>();
+    final Set<Pair> friendships = new HashSet<>();
+
+    final FollowRepositoryPort followRepository = new FollowRepositoryPort() {
+        @Override
+        public Follow save(Follow follow) {
+            follows.add(new Pair(follow.followerId(), follow.followedId()));
+            return follow;
+        }
+
+        @Override
+        public boolean exists(UUID followerId, UUID followedId) {
+            return follows.contains(new Pair(followerId, followedId));
+        }
+
+        @Override
+        public boolean delete(UUID followerId, UUID followedId) {
+            return follows.remove(new Pair(followerId, followedId));
+        }
+
+        @Override
+        public long countFollowers(UUID userId) {
+            return follows.stream().filter(p -> p.b().equals(userId)).count();
+        }
+
+        @Override
+        public long countFollowing(UUID userId) {
+            return follows.stream().filter(p -> p.a().equals(userId)).count();
+        }
+    };
+
+    final FriendshipRepositoryPort friendshipRepository = new FriendshipRepositoryPort() {
+        @Override
+        public Friendship save(Friendship friendship) {
+            friendships.add(key(friendship.userA(), friendship.userB()));
+            return friendship;
+        }
+
+        @Override
+        public boolean exists(UUID a, UUID b) {
+            return friendships.contains(key(a, b));
+        }
+
+        @Override
+        public boolean delete(UUID a, UUID b) {
+            return friendships.remove(key(a, b));
+        }
+
+        @Override
+        public List<UUID> findFriendIds(UUID userId) {
+            return friendships.stream()
+                    .filter(p -> p.a().equals(userId) || p.b().equals(userId))
+                    .map(p -> p.a().equals(userId) ? p.b() : p.a())
+                    .toList();
+        }
+    };
+
+    final FollowGraph followGraph = new FollowGraph(followRepository, friendshipRepository);
+
+    boolean areFriends(UUID a, UUID b) {
+        return friendships.contains(key(a, b));
+    }
+
+    private static Pair key(UUID a, UUID b) {
+        Friendship ordered = Friendship.between(a, b);
+        return new Pair(ordered.userA(), ordered.userB());
+    }
+}
