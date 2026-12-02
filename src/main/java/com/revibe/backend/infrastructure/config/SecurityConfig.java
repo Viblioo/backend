@@ -77,6 +77,8 @@ public class SecurityConfig {
                         .permitAll()
                         .requestMatchers("/activation/**")
                         .permitAll()
+                        .requestMatchers("/ws", "/ws/**")
+                        .permitAll()
                         .requestMatchers("/actuator/health")
                         .permitAll()
                         .anyRequest()
