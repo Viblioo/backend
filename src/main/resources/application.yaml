@@ -52,7 +52,6 @@ springdoc:
 
 revibe:
   security:
-    allowed-origins: ...
   mail:
     from: "Revibe <revibe.somosbuenos@gmail.com>"
     # URL a la que apunta el botón del email (se le añade ?code=...)
@@ -68,3 +67,8 @@ revibe:
     # Clave AES-256 (32 bytes en Base64) con la que se cifran los secretos TOTP en user_2fa.
     # Generar con: openssl rand -base64 32. Si se pierde, los usuarios con 2FA no podrán entrar.
     encryption-key: ${TWO_FACTOR_ENCRYPTION_KEY}
+  chat:
+    page-size-default: 30
+    page-size-max: 100
+    body-max-length: 2000
+
