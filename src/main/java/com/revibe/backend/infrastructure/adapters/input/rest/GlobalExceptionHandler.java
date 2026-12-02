@@ -174,6 +174,28 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return pd;
     }
 
+    @ExceptionHandler(InvalidChatMessageException.class)
+    public ProblemDetail handleInvalidChatMessage(InvalidChatMessageException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Datos del mensaje no válidos");
+        pd.setTitle("Validación fallida");
+        pd.setProperty("errors", Map.of(ex.getField(), ex.getMessage()));
+        return pd;
+    }
+
+    @ExceptionHandler(ChatNotAvailableException.class)
+    public ProblemDetail handleChatNotAvailable(ChatNotAvailableException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
+        pd.setTitle("Sin acceso al chat");
+        return pd;
+    }
+
+    @ExceptionHandler(ChatMessageNotFoundException.class)
+    public ProblemDetail handleChatMessageNotFound(ChatMessageNotFoundException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        pd.setTitle("No encontrado");
+        return pd;
+    }
+
     /** Errores de @Valid: devolvemos un mapa campo -> mensaje para que la app los pinte. */
     @Override
     protected ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException ex,

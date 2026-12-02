@@ -21,4 +21,10 @@ public interface EventParticipantRepositoryPort {
 
     /** Participantes con estado 'accepted' (owner incluido). */
     long countAccepted(UUID eventId);
+
+    /**
+     * Mueve last_read_message_id a {@code messageId} solo si avanza (es null o menor). Un único UPDATE condicional: si
+     * dos dispositivos marcan a la vez, el puntero nunca retrocede. Devuelve si la fila cambió.
+     */
+    boolean advanceLastRead(UUID eventId, UUID userId, UUID messageId);
 }

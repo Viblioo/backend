@@ -17,8 +17,8 @@ public class EventParticipant {
     private ParticipantRole role; // 'owner' | 'admin' | 'member'
     private ParticipantStatus status; // 'invited' | 'requested' | 'accepted' | 'declined' | 'left'
     private UUID invitedBy; // null si entró por su cuenta
-    private UUID lastReadMessageId; // para el chat, todavía sin uso
-    private Instant chatMutedUntil; // para el chat, todavía sin uso
+    private UUID lastReadMessageId; // último mensaje leído del chat; null si no ha leído ninguno
+    private Instant chatMutedUntil; // chat silenciado hasta esa fecha; null si no
     private Instant createdAt;
     private Instant updatedAt;
 
