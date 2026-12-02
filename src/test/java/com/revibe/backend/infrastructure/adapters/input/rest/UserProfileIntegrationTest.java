@@ -123,7 +123,10 @@ class UserProfileIntegrationTest extends IntegrationTest {
 
         call(me, get("/api/v1/users/search").param("q", tag).param("limit", "1"))
                 .andExpect(jsonPath("$.length()").value(1));
-        call(me, get("/api/v1/users/search").param("q", "%_")).andExpect(status().isOk()); // comodines escapados
+        call(me, get("/api/v1/users/search").param("q", tag + "%_")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+        call(me, get("/api/v1/users/search").param("q", tag + "_z_")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
         call(me, get("/api/v1/users/search").param("q", "a")).andExpect(status().isBadRequest());
     }
 
