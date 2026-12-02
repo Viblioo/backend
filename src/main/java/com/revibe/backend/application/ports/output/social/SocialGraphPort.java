@@ -10,4 +10,7 @@ public interface SocialGraphPort {
 
     /** true si alguno de los dos ha bloqueado al otro. */
     boolean isBlockedEitherWay(UUID a, UUID b);
+
+    /** Todo lo que hay entre {@code viewerId} y {@code otherId}, visto desde {@code viewerId}, en una consulta. */
+    Relationship relationship(UUID viewerId, UUID otherId);
 }
