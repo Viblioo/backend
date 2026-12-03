@@ -2,6 +2,8 @@ package com.revibe.backend.infrastructure.adapters.input.rest;
 
 import com.revibe.backend.application.ports.input.event.CreateEventCommand;
 import com.revibe.backend.application.ports.input.event.CreateEventUseCase;
+import com.revibe.backend.application.ports.input.event.DeclineInvitationCommand;
+import com.revibe.backend.application.ports.input.event.DeclineInvitationUseCase;
 import com.revibe.backend.application.ports.input.event.GetEventQuery;
 import com.revibe.backend.application.ports.input.event.GetEventUseCase;
 import com.revibe.backend.application.ports.input.event.JoinEventCommand;
@@ -12,6 +14,8 @@ import com.revibe.backend.application.ports.input.event.UpdateEventCommand;
 import com.revibe.backend.application.ports.input.event.UpdateEventUseCase;
 import com.revibe.backend.domain.model.EventVisibility;
 import com.revibe.backend.infrastructure.adapters.input.rest.dto.CreateEventRequest;
+import com.revibe.backend.infrastructure.adapters.input.rest.dto.DeclineInvitationResponse;
+import com.revibe.backend.infrastructure.adapters.input.rest.dto.EventDetailResponse;
 import com.revibe.backend.infrastructure.adapters.input.rest.dto.EventResponse;
 import com.revibe.backend.infrastructure.adapters.input.rest.dto.JoinEventResponse;
 import com.revibe.backend.infrastructure.adapters.input.rest.dto.LeaveEventResponse;
@@ -46,6 +50,7 @@ public class EventController {
     private final GetEventUseCase getEventUseCase;
     private final JoinEventUseCase joinEventUseCase;
     private final LeaveEventUseCase leaveEventUseCase;
+    private final DeclineInvitationUseCase declineInvitationUseCase;
 
     @Operation(summary = "Crear evento", description = "Crea un evento activo para el usuario autenticado.")
     @ApiResponse(responseCode = "201", description = "Evento creado")
@@ -67,17 +72,17 @@ public class EventController {
                 .body(EventResponse.from(result.event(), result.coverUrl()));
     }
 
-    @Operation(summary = "Ver evento", description = "Devuelve un evento si el usuario autenticado puede verlo.")
+    @Operation(summary = "Ver evento", description = "Devuelve un evento si el usuario autenticado puede verlo, con cuántos participantes aceptados e invitados tiene y el rol y estado del que lo mira.")
     @ApiResponse(responseCode = "200", description = "El evento")
     @ApiResponse(responseCode = "401", description = "Sin token o token no válido")
     @ApiResponse(responseCode = "404", description = "El evento no existe o no puedes verlo", content = @Content(mediaType = "application/problem+json"))
     @GetMapping("/{eventId}")
-    public ResponseEntity<EventResponse> get(@PathVariable
+    public ResponseEntity<EventDetailResponse> get(@PathVariable
     UUID eventId,
             @Parameter(hidden = true) @AuthenticationPrincipal
             UUID userId) {
         var result = getEventUseCase.get(new GetEventQuery(eventId, userId));
-        return ResponseEntity.ok(EventResponse.from(result.event(), result.coverUrl()));
+        return ResponseEntity.ok(EventDetailResponse.from(result));
     }
 
     @Operation(summary = "Editar evento", description = "Cambia solo los campos que vienen en el cuerpo. Solo el organizador.")
@@ -130,5 +135,19 @@ public class EventController {
             UUID userId) {
         var result = leaveEventUseCase.leave(new LeaveEventCommand(eventId, userId));
         return ResponseEntity.ok(LeaveEventResponse.from(result));
+    }
+
+    @Operation(summary = "Rechazar invitación", description = "El usuario autenticado rechaza su invitación al evento. Para aceptarla, usa join.")
+    @ApiResponse(responseCode = "200", description = "Invitación rechazada")
+    @ApiResponse(responseCode = "401", description = "Sin token o token no válido")
+    @ApiResponse(responseCode = "404", description = "El evento no existe", content = @Content(mediaType = "application/problem+json"))
+    @ApiResponse(responseCode = "409", description = "No tienes una invitación pendiente", content = @Content(mediaType = "application/problem+json"))
+    @PostMapping("/{eventId}/decline")
+    public ResponseEntity<DeclineInvitationResponse> decline(@PathVariable
+    UUID eventId,
+            @Parameter(hidden = true) @AuthenticationPrincipal
+            UUID userId) {
+        var result = declineInvitationUseCase.decline(new DeclineInvitationCommand(eventId, userId));
+        return ResponseEntity.ok(DeclineInvitationResponse.from(result));
     }
 }

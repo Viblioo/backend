@@ -42,4 +42,9 @@ public class EventParticipantPersistenceAdapter implements EventParticipantRepos
     public boolean advanceLastRead(UUID eventId, UUID userId, UUID messageId) {
         return jpaRepository.advanceLastRead(eventId, userId, messageId) > 0;
     }
+
+    @Override
+    public long countByStatus(UUID eventId, ParticipantStatus status) {
+        return jpaRepository.countByIdEventIdAndStatus(eventId, status);
+    }
 }

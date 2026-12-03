@@ -27,4 +27,7 @@ public interface EventParticipantRepositoryPort {
      * dos dispositivos marcan a la vez, el puntero nunca retrocede. Devuelve si la fila cambió.
      */
     boolean advanceLastRead(UUID eventId, UUID userId, UUID messageId);
+
+    /** Participantes del evento en ese estado (owner incluido si encaja). */
+    long countByStatus(UUID eventId, ParticipantStatus status);
 }

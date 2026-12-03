@@ -2,6 +2,9 @@ package com.revibe.backend.application.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -80,7 +83,7 @@ class GetEventServiceTest {
         var result = service.get(new GetEventQuery(eventId, ownerId));
 
         assertThat(result.event().getId()).isEqualTo(eventId);
-        verifyNoInteractions(socialGraph, participantRepository);
+        verifyNoInteractions(socialGraph);
         assertThat(result.coverUrl()).isNull();
     }
 
@@ -100,7 +103,8 @@ class GetEventServiceTest {
 
         assertThatThrownBy(() -> service.get(new GetEventQuery(eventId, userId)))
                 .isInstanceOf(EventNotFoundException.class);
-        verifyNoInteractions(participantRepository);
+        // La fila del que mira se lee antes de la visibilidad, pero no se cuenta nada si no puede verlo
+        verify(participantRepository, never()).countByStatus(any(), any());
     }
 
     @Test
