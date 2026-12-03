@@ -196,6 +196,27 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return pd;
     }
 
+    @ExceptionHandler(EventAccessDeniedException.class)
+    public ProblemDetail handleEventAccessDenied(EventAccessDeniedException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
+        pd.setTitle("Sin acceso al evento");
+        return pd;
+    }
+
+    @ExceptionHandler(ParticipantNotRemovableException.class)
+    public ProblemDetail handleParticipantNotRemovable(ParticipantNotRemovableException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
+        pd.setTitle("No se puede quitar al participante");
+        return pd;
+    }
+
+    @ExceptionHandler(NoPendingInvitationException.class)
+    public ProblemDetail handleNoPendingInvitation(NoPendingInvitationException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        pd.setTitle("Sin invitación pendiente");
+        return pd;
+    }
+
     /** Errores de @Valid: devolvemos un mapa campo -> mensaje para que la app los pinte. */
     @Override
     protected ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException ex,

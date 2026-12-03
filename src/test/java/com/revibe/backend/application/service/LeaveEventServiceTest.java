@@ -113,14 +113,14 @@ class LeaveEventServiceTest {
     }
 
     @Test
-    void startedEventWithoutEndDateCanBeLeft() {
-        givenEvent(EventStatus.ACTIVE, NOW.minus(Duration.ofHours(1)), null);
+    void startedEventCanBeLeft() {
+        givenEvent(EventStatus.ACTIVE, NOW.minus(Duration.ofHours(1)), NOW.plus(Duration.ofHours(2)));
         assertLeaves();
     }
 
     @Test
-    void upcomingEventWithoutEndDateCanBeLeft() {
-        givenEvent(EventStatus.ACTIVE, NOW.plus(Duration.ofHours(1)), null);
+    void upcomingEventCanBeLeft() {
+        givenEvent(EventStatus.ACTIVE, NOW.plus(Duration.ofHours(1)), NOW.plus(Duration.ofHours(4)));
         assertLeaves();
     }
 

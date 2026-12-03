@@ -1,5 +1,6 @@
 package com.revibe.backend.application.ports.output.user;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -16,4 +17,7 @@ public interface UserQueryPort {
      * texto, luego el resto; dentro de cada grupo por username.
      */
     List<PublicUser> search(UUID viewerId, String text, int limit);
+
+    /** Los usuarios ACTIVE de la lista, en una consulta. Lista vacía si {@code userIds} está vacía. */
+    List<PublicUser> findActiveByIds(Collection<UUID> userIds);
 }

@@ -1,0 +1,120 @@
+package com.revibe.backend.domain.model;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.revibe.backend.domain.exception.AlreadyParticipantException;
+import com.revibe.backend.domain.exception.NoPendingInvitationException;
+import com.revibe.backend.domain.exception.NotParticipantException;
+import com.revibe.backend.domain.exception.ParticipantNotRemovableException;
+import java.time.Instant;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+
+class EventParticipantTest {
+
+    private static final Instant NOW = Instant.parse("2026-12-03T10:00:00Z");
+    private final UUID eventId = UUID.randomUUID();
+
+    @ParameterizedTest
+    @EnumSource(value = ParticipantStatus.class, names = {"LEFT", "DECLINED"})
+    void reinviteBringsBackSomeoneWhoLeftOrDeclined(ParticipantStatus status) {
+        UUID inviter = UUID.randomUUID();
+        var p = participant(ParticipantRole.MEMBER, status);
+
+        p.reinvite(inviter, NOW);
+
+        assertThat(p.getStatus()).isEqualTo(ParticipantStatus.INVITED);
+        assertThat(p.getInvitedBy()).isEqualTo(inviter);
+        assertThat(p.getUpdatedAt()).isEqualTo(NOW);
+    }
+
+    @Test
+    void reinviteFailsForSomeoneAlreadyIn() {
+        var p = participant(ParticipantRole.MEMBER, ParticipantStatus.ACCEPTED);
+
+        assertThatThrownBy(() -> p.reinvite(UUID.randomUUID(), NOW)).isInstanceOf(AlreadyParticipantException.class);
+    }
+
+    @Test
+    void declineOnlyWorksWithAPendingInvitation() {
+        var invited = participant(ParticipantRole.MEMBER, ParticipantStatus.INVITED);
+        invited.decline(NOW);
+        assertThat(invited.getStatus()).isEqualTo(ParticipantStatus.DECLINED);
+
+        var accepted = participant(ParticipantRole.MEMBER, ParticipantStatus.ACCEPTED);
+        assertThatThrownBy(() -> accepted.decline(NOW)).isInstanceOf(NoPendingInvitationException.class);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ParticipantStatus.class, names = {"ACCEPTED", "INVITED"})
+    void ownerRemovesAMemberOrCancelsAnInvitation(ParticipantStatus status) {
+        var owner = participant(ParticipantRole.OWNER, ParticipantStatus.ACCEPTED);
+        var target = participant(ParticipantRole.MEMBER, status);
+
+        target.removeBy(owner, NOW);
+
+        assertThat(target.getStatus()).isEqualTo(ParticipantStatus.LEFT);
+    }
+
+    @Test
+    void aMemberCannotRemoveAnyone() {
+        var member = participant(ParticipantRole.MEMBER, ParticipantStatus.ACCEPTED);
+        var target = participant(ParticipantRole.MEMBER, ParticipantStatus.ACCEPTED);
+
+        assertThatThrownBy(() -> target.removeBy(member, NOW)).isInstanceOf(ParticipantNotRemovableException.class);
+    }
+
+    @Test
+    void anOrganizerWhoLeftCannotRemoveAnyone() {
+        var admin = participant(ParticipantRole.ADMIN, ParticipantStatus.LEFT);
+        var target = participant(ParticipantRole.MEMBER, ParticipantStatus.ACCEPTED);
+
+        assertThatThrownBy(() -> target.removeBy(admin, NOW)).isInstanceOf(ParticipantNotRemovableException.class);
+    }
+
+    @Test
+    void nobodyRemovesTheOwner() {
+        var admin = participant(ParticipantRole.ADMIN, ParticipantStatus.ACCEPTED);
+        var owner = participant(ParticipantRole.OWNER, ParticipantStatus.ACCEPTED);
+
+        assertThatThrownBy(() -> owner.removeBy(admin, NOW)).isInstanceOf(ParticipantNotRemovableException.class);
+    }
+
+    @Test
+    void nobodyRemovesThemselvesEvenIfTheRowIsLoadedTwice() {
+        UUID adminId = UUID.randomUUID();
+        var actor = new EventParticipant(eventId, adminId, ParticipantRole.ADMIN, ParticipantStatus.ACCEPTED, null,
+                null, null, NOW, NOW);
+        var target = new EventParticipant(eventId, adminId, ParticipantRole.ADMIN, ParticipantStatus.ACCEPTED, null,
+                null, null, NOW, NOW);
+
+        assertThatThrownBy(() -> target.removeBy(actor, NOW)).isInstanceOf(ParticipantNotRemovableException.class);
+    }
+
+    @Test
+    void onlyTheOwnerRemovesAnAdmin() {
+        var admin = participant(ParticipantRole.ADMIN, ParticipantStatus.ACCEPTED);
+        var otherAdmin = participant(ParticipantRole.ADMIN, ParticipantStatus.ACCEPTED);
+        assertThatThrownBy(() -> otherAdmin.removeBy(admin, NOW))
+                .isInstanceOf(ParticipantNotRemovableException.class);
+
+        var owner = participant(ParticipantRole.OWNER, ParticipantStatus.ACCEPTED);
+        otherAdmin.removeBy(owner, NOW);
+        assertThat(otherAdmin.getStatus()).isEqualTo(ParticipantStatus.LEFT);
+    }
+
+    @Test
+    void removingSomeoneWhoAlreadyLeftFails() {
+        var owner = participant(ParticipantRole.OWNER, ParticipantStatus.ACCEPTED);
+        var target = participant(ParticipantRole.MEMBER, ParticipantStatus.LEFT);
+
+        assertThatThrownBy(() -> target.removeBy(owner, NOW)).isInstanceOf(NotParticipantException.class);
+    }
+
+    private EventParticipant participant(ParticipantRole role, ParticipantStatus status) {
+        return new EventParticipant(eventId, UUID.randomUUID(), role, status, null, null, null, NOW, NOW);
+    }
+}

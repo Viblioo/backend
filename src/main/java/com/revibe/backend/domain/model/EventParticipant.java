@@ -1,8 +1,10 @@
 package com.revibe.backend.domain.model;
 
 import com.revibe.backend.domain.exception.AlreadyParticipantException;
+import com.revibe.backend.domain.exception.NoPendingInvitationException;
 import com.revibe.backend.domain.exception.NotParticipantException;
 import com.revibe.backend.domain.exception.OwnerCannotLeaveException;
+import com.revibe.backend.domain.exception.ParticipantNotRemovableException;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.AllArgsConstructor;
@@ -61,12 +63,62 @@ public class EventParticipant {
         this.updatedAt = now;
     }
 
+    /**
+     * Volver a invitar a quien rechazó o se fue: se reutiliza la misma fila. Desde INVITED no se llama (el servicio lo
+     * trata antes como "ya invitado").
+     */
+    public void reinvite(UUID invitedBy, Instant now) {
+        if (status != ParticipantStatus.DECLINED && status != ParticipantStatus.LEFT) {
+            throw new AlreadyParticipantException();
+        }
+        this.status = ParticipantStatus.INVITED;
+        this.invitedBy = invitedBy;
+        this.updatedAt = now;
+    }
+
+    /** El invitado dice que no. Solo con una invitación pendiente. */
+    public void decline(Instant now) {
+        if (status != ParticipantStatus.INVITED) {
+            throw new NoPendingInvitationException();
+        }
+        this.status = ParticipantStatus.DECLINED;
+        this.updatedAt = now;
+    }
+
+    /**
+     * Expulsar a un aceptado o cancelar una invitación. Solo un organizador aceptado; nadie quita al owner ni a sí
+     * mismo (para eso está leave); a un admin solo lo quita el owner. Queda en LEFT porque la tabla no tiene 'removed'.
+     */
+    public void removeBy(EventParticipant actor, Instant now) {
+        if (!actor.isOrganizer() || !actor.isAccepted()) {
+            throw ParticipantNotRemovableException.notOrganizer();
+        }
+        if (this.role == ParticipantRole.OWNER) {
+            throw ParticipantNotRemovableException.owner();
+        }
+        if (this.userId.equals(actor.getUserId())) {
+            throw ParticipantNotRemovableException.self();
+        }
+        if (this.role == ParticipantRole.ADMIN && actor.getRole() != ParticipantRole.OWNER) {
+            throw ParticipantNotRemovableException.adminByAdmin();
+        }
+        if (status != ParticipantStatus.ACCEPTED && status != ParticipantStatus.INVITED) {
+            throw new NotParticipantException();
+        }
+        this.status = ParticipantStatus.LEFT;
+        this.updatedAt = now;
+    }
+
     public boolean isAccepted() {
         return status == ParticipantStatus.ACCEPTED;
     }
 
     public boolean isInvited() {
         return status == ParticipantStatus.INVITED;
+    }
+
+    public boolean isRequested() {
+        return status == ParticipantStatus.REQUESTED;
     }
 
     public boolean isOrganizer() {

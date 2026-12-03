@@ -4,6 +4,7 @@ import com.revibe.backend.application.ports.output.user.PublicUser;
 import com.revibe.backend.application.ports.output.user.UserQueryPort;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -38,6 +39,9 @@ public class UserQueryAdapter implements UserQueryPort {
             LIMIT :limit
             """;
 
+    private static final String FIND_ACTIVE_BY_IDS = "SELECT " + COLUMNS + " FROM users u WHERE u.id IN (:ids) "
+            + "AND u.status = 'active'";
+
     private final JdbcClient jdbc;
 
     @Override
@@ -56,6 +60,16 @@ public class UserQueryAdapter implements UserQueryPort {
                 .param("limit", limit)
                 .query(UserQueryAdapter::map)
                 .list();
+    }
+
+    @Override
+    public List<PublicUser> findActiveByIds(Collection<UUID> userIds) {
+        // Un IN () vacío es SQL no válido: sin ids no hace falta ir a la base de datos
+        if (userIds.isEmpty()) {
+            return List.of();
+        }
+        // JdbcClient expande la colección a (?, ?, ...)
+        return jdbc.sql(FIND_ACTIVE_BY_IDS).param("ids", userIds).query(UserQueryAdapter::map).list();
     }
 
     private static PublicUser map(ResultSet rs, int rowNum) throws SQLException {

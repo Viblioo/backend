@@ -9,6 +9,9 @@ import com.revibe.backend.application.ports.output.social.SocialGraphPort;
 import com.revibe.backend.application.ports.output.storage.FileStoragePort;
 import com.revibe.backend.domain.exception.EventNotFoundException;
 import com.revibe.backend.domain.model.Event;
+import com.revibe.backend.domain.model.EventParticipant;
+import com.revibe.backend.domain.model.ParticipantStatus;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -28,10 +31,17 @@ public class GetEventService implements GetEventUseCase {
     public GetEventResult get(GetEventQuery query) {
         var event = eventRepository.findById(query.eventId()).orElseThrow(EventNotFoundException::new);
 
-        ensureVisibleTo(event, query.userId());
-        var coverUrl = fileStorage.getUrl(event.getCoverKey());
+        // La fila del que mira se lee una sola vez: sirve para la visibilidad y para su rol/estado en la cabecera
+        Optional<EventParticipant> viewer = participantRepository.findByEventAndUser(event.getId(), query.userId());
 
-        return new GetEventResult(event, coverUrl);
+        ensureVisibleTo(event, query.userId(), viewer);
+        var coverUrl = fileStorage.getUrl(event.getCoverKey());
+        long acceptedCount = participantRepository.countByStatus(event.getId(), ParticipantStatus.ACCEPTED);
+        long invitedCount = participantRepository.countByStatus(event.getId(), ParticipantStatus.INVITED);
+
+        return new GetEventResult(event, coverUrl, acceptedCount, invitedCount,
+                viewer.map(EventParticipant::getRole).orElse(null),
+                viewer.map(EventParticipant::getStatus).orElse(null));
     }
 
     /**
@@ -45,25 +55,22 @@ public class GetEventService implements GetEventUseCase {
      * </ul>
      * Los eventos cancelados se siguen viendo: el status de la respuesta dice que están cancelados.
      */
-    private void ensureVisibleTo(Event event, UUID userId) {
+    private void ensureVisibleTo(Event event, UUID userId, Optional<EventParticipant> viewer) {
         if (event.getOwnerId().equals(userId)) {
             return;
         }
         if (socialGraph.isBlockedEitherWay(event.getOwnerId(), userId)) {
             throw new EventNotFoundException();
         }
+        // Tiene fila en event_participant, con el estado que sea (invited, accepted, left...)
+        boolean hasRelation = viewer.isPresent();
         boolean visible = switch (event.getVisibility()) {
             case PUBLIC -> true;
-            case FRIENDS -> socialGraph.areFriends(event.getOwnerId(), userId) || hasRelation(event, userId);
-            case PRIVATE -> hasRelation(event, userId);
+            case FRIENDS -> socialGraph.areFriends(event.getOwnerId(), userId) || hasRelation;
+            case PRIVATE -> hasRelation;
         };
         if (!visible) {
             throw new EventNotFoundException();
         }
-    }
-
-    /** Tiene fila en event_participants, con el estado que sea (invited, accepted, left...). */
-    private boolean hasRelation(Event event, UUID userId) {
-        return participantRepository.findByEventAndUser(event.getId(), userId).isPresent();
     }
 }
