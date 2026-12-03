@@ -84,7 +84,7 @@ public class UpdateEventService implements UpdateEventUseCase {
         if (event.getStatus() == EventStatus.CANCELLED) {
             throw EventNotEditableException.cancelled();
         }
-        if (event.getEndsAt() != null && !event.getEndsAt().isAfter(now)) {
+        if (!event.getEndsAt().isAfter(now)) {
             throw EventNotEditableException.finished();
         }
     }
@@ -107,7 +107,7 @@ public class UpdateEventService implements UpdateEventUseCase {
 
     /** Lo que depende del evento ya mezclado (valores nuevos + los que no cambian). */
     private void validateMerged(Event event) {
-        if (event.getEndsAt() != null && !event.getEndsAt().isAfter(event.getStartsAt())) {
+        if (!event.getEndsAt().isAfter(event.getStartsAt())) {
             throw new InvalidEventDataException("endsAt", "La fecha de fin debe ser posterior a la de inicio");
         }
         if (event.getMaxParticipants() != null) {

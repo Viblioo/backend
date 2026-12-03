@@ -40,6 +40,10 @@ public class CreateEventService implements CreateEventUseCase {
             throw new InvalidEventDataException("startsAt", "El evento no puede empezar en el pasado");
         }
 
+        if (command.endsAt() == null) {
+            throw new InvalidEventDataException("endsAt", "La fecha de fin es obligatoria");
+        }
+
         if (!command.endsAt().isAfter(command.startsAt())) {
             throw new InvalidEventDataException("endsAt", "La fecha de fin debe ser posterior a la de inicio");
         }

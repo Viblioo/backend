@@ -172,7 +172,8 @@ class InviteParticipantServiceTest {
     }
 
     private void givenEvent(EventVisibility visibility, EventStatus status, Instant startsAt) {
-        Event event = new Event(eventId, ownerId, "Rooftop", null, (short) 1, null, null, null, startsAt, null,
+        Event event = new Event(eventId, ownerId, "Rooftop", null, (short) 1, null, null, null, startsAt,
+                startsAt.plusSeconds(3 * 3600),
                 visibility, null, null, "EUR", status, NOW, NOW);
         when(eventRepository.findByIdForUpdate(eventId)).thenReturn(Optional.of(event));
     }

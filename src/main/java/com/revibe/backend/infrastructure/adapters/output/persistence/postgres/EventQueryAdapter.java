@@ -37,7 +37,7 @@ public class EventQueryAdapter implements EventQueryPort {
               FROM event e
               LEFT JOIN event_participant me ON me.event_id = e.id AND me.user_id = :viewer
              WHERE e.status = 'active'
-               AND COALESCE(e.ends_at, e.starts_at + INTERVAL '12 hours') > :now
+               AND e.ends_at > :now
                AND NOT EXISTS (SELECT 1 FROM user_block b
                                 WHERE (b.blocker_id = e.owner_id AND b.blocked_id = :viewer)
                                    OR (b.blocker_id = :viewer AND b.blocked_id = e.owner_id))

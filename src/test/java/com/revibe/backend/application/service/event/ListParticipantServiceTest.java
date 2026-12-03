@@ -126,7 +126,7 @@ class ListParticipantServiceTest {
 
     private void givenViewerSeesEventWithStatus(ParticipantStatus status) {
         Event event = new Event(eventId, ownerId, "Rooftop", null, (short) 1, null, null, null, NOW.plusSeconds(3600),
-                null, EventVisibility.PUBLIC, null, null, "EUR", EventStatus.ACTIVE, NOW, NOW);
+                NOW.plusSeconds(4 * 3600), EventVisibility.PUBLIC, null, null, "EUR", EventStatus.ACTIVE, NOW, NOW);
         when(getEventUseCase.get(any())).thenReturn(new GetEventResult(event, null, 1, 0,
                 status != null ? ParticipantRole.MEMBER : null, status));
     }

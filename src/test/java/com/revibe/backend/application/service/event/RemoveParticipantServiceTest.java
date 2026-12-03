@@ -56,7 +56,7 @@ class RemoveParticipantServiceTest {
         service = new RemoveParticipantService(eventRepository, participantRepository, outboxRepository,
                 Clock.fixed(NOW, ZoneOffset.UTC));
         Event event = new Event(eventId, ownerId, "Rooftop", null, (short) 1, null, null, null, NOW.plusSeconds(3600),
-                null, EventVisibility.PUBLIC, null, null, "EUR", EventStatus.ACTIVE, NOW, NOW);
+                NOW.plusSeconds(4 * 3600), EventVisibility.PUBLIC, null, null, "EUR", EventStatus.ACTIVE, NOW, NOW);
         when(eventRepository.findByIdForUpdate(eventId)).thenReturn(Optional.of(event));
     }
 

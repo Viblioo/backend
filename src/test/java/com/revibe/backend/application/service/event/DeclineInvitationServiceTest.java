@@ -45,7 +45,8 @@ class DeclineInvitationServiceTest {
         service = new DeclineInvitationService(eventRepository, participantRepository,
                 Clock.fixed(NOW, ZoneOffset.UTC));
         Event event = new Event(eventId, UUID.randomUUID(), "Rooftop", null, (short) 1, null, null, null,
-                NOW.plusSeconds(3600), null, EventVisibility.PRIVATE, null, null, "EUR", EventStatus.ACTIVE, NOW, NOW);
+                NOW.plusSeconds(3600), NOW.plusSeconds(4 * 3600), EventVisibility.PRIVATE, null, null, "EUR",
+                EventStatus.ACTIVE, NOW, NOW);
         when(eventRepository.findById(eventId)).thenReturn(Optional.of(event));
     }
 

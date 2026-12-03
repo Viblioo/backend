@@ -90,7 +90,8 @@ class ListEventsServiceTest {
 
     private Event event(String coverKey) {
         return new Event(UUID.randomUUID(), UUID.randomUUID(), "Rooftop", null, (short) 1, "Gran Vía", null, null,
-                NOW.plusSeconds(3600), null, EventVisibility.PUBLIC, null, coverKey, "EUR", EventStatus.ACTIVE, NOW,
+                NOW.plusSeconds(3600), NOW.plusSeconds(4 * 3600), EventVisibility.PUBLIC, null, coverKey, "EUR",
+                EventStatus.ACTIVE, NOW,
                 NOW);
     }
 }
