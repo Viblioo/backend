@@ -239,4 +239,71 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         pd.setProperty("errors", errors);
         return ResponseEntity.badRequest().body(pd);
     }
+
+    // ---------- Tricount ----------
+
+    @ExceptionHandler(InvalidExpenseDataException.class)
+    public ProblemDetail handleInvalidExpenseData(InvalidExpenseDataException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Datos del gasto no válidos");
+        pd.setTitle("Validación fallida");
+        pd.setProperty("errors", Map.of(ex.getField(), ex.getMessage()));
+        return pd;
+    }
+
+    @ExceptionHandler(InvalidSettlementException.class)
+    public ProblemDetail handleInvalidSettlement(InvalidSettlementException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Datos del pago no válidos");
+        pd.setTitle("Validación fallida");
+        pd.setProperty("errors", Map.of(ex.getField(), ex.getMessage()));
+        return pd;
+    }
+
+    @ExceptionHandler(ExpenseNotFoundException.class)
+    public ProblemDetail handleExpenseNotFound(ExpenseNotFoundException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        pd.setTitle("Gasto no encontrado");
+        return pd;
+    }
+
+    @ExceptionHandler(SettlementNotFoundException.class)
+    public ProblemDetail handleSettlementNotFound(SettlementNotFoundException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        pd.setTitle("Pago no encontrado");
+        return pd;
+    }
+
+    @ExceptionHandler(ExpenseNotEditableException.class)
+    public ProblemDetail handleExpenseNotEditable(ExpenseNotEditableException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
+        pd.setTitle("No puedes modificar este gasto");
+        return pd;
+    }
+
+    @ExceptionHandler(SettlementActionNotAllowedException.class)
+    public ProblemDetail handleSettlementActionNotAllowed(SettlementActionNotAllowedException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
+        pd.setTitle("Acción no permitida");
+        return pd;
+    }
+
+    @ExceptionHandler(EventExpensesClosedException.class)
+    public ProblemDetail handleEventExpensesClosed(EventExpensesClosedException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        pd.setTitle("Gastos cerrados");
+        return pd;
+    }
+
+    @ExceptionHandler(SettlementNotPendingException.class)
+    public ProblemDetail handleSettlementNotPending(SettlementNotPendingException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        pd.setTitle("Pago ya confirmado");
+        return pd;
+    }
+
+    @ExceptionHandler(ClientRequestIdConflictException.class)
+    public ProblemDetail handleClientRequestIdConflict(ClientRequestIdConflictException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        pd.setTitle("Petición duplicada");
+        return pd;
+    }
 }
