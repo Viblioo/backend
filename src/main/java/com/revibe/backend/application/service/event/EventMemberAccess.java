@@ -5,6 +5,7 @@ import com.revibe.backend.application.ports.output.event.EventRepositoryPort;
 import com.revibe.backend.domain.exception.EventAccessDeniedException;
 import com.revibe.backend.domain.exception.EventNotFoundException;
 import com.revibe.backend.domain.exception.NotEventOrganizerException;
+import com.revibe.backend.domain.model.Event;
 import com.revibe.backend.domain.model.EventParticipant;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -26,11 +27,17 @@ public class EventMemberAccess {
      * EventAccessDeniedException si no tiene fila o no está ACCEPTED (invitado sin aceptar, se fue...).
      */
     public EventParticipant requireAccepted(UUID eventId, UUID userId) {
-        eventRepository.findById(eventId).orElseThrow(EventNotFoundException::new);
+        return requireAcceptedMember(eventId, userId).me();
+    }
 
-        return participantRepository.findByEventAndUser(eventId, userId)
+    /** Como requireAccepted, pero devuelve también el evento (moneda, estado...) para no leerlo dos veces. */
+    public EventMember requireAcceptedMember(UUID eventId, UUID userId) {
+        Event event = eventRepository.findById(eventId).orElseThrow(EventNotFoundException::new);
+
+        EventParticipant me = participantRepository.findByEventAndUser(eventId, userId)
                 .filter(EventParticipant::isAccepted)
                 .orElseThrow(EventAccessDeniedException::new);
+        return new EventMember(event, me);
     }
 
     /** Como requireAccepted, y además owner o admin. Si no lo es, NotEventOrganizerException. */

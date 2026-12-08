@@ -3,6 +3,7 @@ package com.revibe.backend.application.ports.output.event;
 import com.revibe.backend.domain.model.EventParticipant;
 import com.revibe.backend.domain.model.ParticipantStatus;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 public interface EventParticipantRepositoryPort {
@@ -30,4 +31,13 @@ public interface EventParticipantRepositoryPort {
 
     /** Participantes del evento en ese estado (owner incluido si encaja). */
     long countByStatus(UUID eventId, ParticipantStatus status);
+
+    /** Ids de los participantes con estado 'accepted' (owner incluido). */
+    Set<UUID> findAcceptedUserIds(UUID eventId);
+
+    /**
+     * Si el usuario es o ha sido participante (accepted o left). En el Tricount, quien se fue sigue en las deudas y se
+     * le puede registrar un pago.
+     */
+    boolean hasBeenMember(UUID eventId, UUID userId);
 }

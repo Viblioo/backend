@@ -47,6 +47,21 @@ public class ChatMessage {
         return new ChatMessage(id, eventId, null, ChatMessageType.SYSTEM, null, payload, null, now, null, null);
     }
 
+    /**
+     * Aviso de un gasto nuevo del Tricount. El concepto va en body (texto libre del usuario) y en el payload solo ids e
+     * importes. clientMessageId = el clientRequestId del gasto, para que un reintento no lo duplique.
+     */
+    public static ChatMessage expense(UUID id, UUID eventId, UUID senderId, String body, String payload,
+            UUID clientMessageId, Instant now) {
+        return new ChatMessage(id, eventId, senderId, ChatMessageType.EXPENSE, body, payload, clientMessageId, now,
+                null, null);
+    }
+
+    /** Aviso del sistema con texto (por ejemplo el concepto de un gasto borrado). */
+    public static ChatMessage system(UUID id, UUID eventId, String body, String payload, Instant now) {
+        return new ChatMessage(id, eventId, null, ChatMessageType.SYSTEM, body, payload, null, now, null, null);
+    }
+
     public boolean isDeleted() {
         return deletedAt != null;
     }

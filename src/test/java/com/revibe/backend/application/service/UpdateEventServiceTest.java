@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import com.revibe.backend.application.ports.input.event.UpdateEventCommand;
 import com.revibe.backend.application.ports.output.event.EventParticipantRepositoryPort;
 import com.revibe.backend.application.ports.output.event.EventRepositoryPort;
+import com.revibe.backend.application.ports.output.expense.ExpenseRepositoryPort;
 import com.revibe.backend.application.ports.output.outbox.GraphOutboxPort;
 import com.revibe.backend.application.ports.output.storage.FileStoragePort;
 import com.revibe.backend.application.service.event.UpdateEventService;
@@ -52,12 +53,14 @@ class UpdateEventServiceTest {
     private GraphOutboxPort outbox;
     @Mock
     private FileStoragePort fileStorage;
+    @Mock
+    private ExpenseRepositoryPort expenseRepository;
 
     private UpdateEventService service;
 
     @BeforeEach
     void setUp() {
-        service = new UpdateEventService(eventRepository, participantRepository, outbox, fileStorage,
+        service = new UpdateEventService(eventRepository, participantRepository, outbox, fileStorage, expenseRepository,
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
@@ -119,6 +122,31 @@ class UpdateEventServiceTest {
 
         assertThatThrownBy(() -> service.update(command(ownerId, null, null, 3)))
                 .isInstanceOf(InvalidEventDataException.class);
+    }
+
+    @Test
+    void currencyCannotChangeOnceThereAreExpenses() {
+        when(eventRepository.findById(eventId)).thenReturn(Optional.of(event(EventVisibility.PUBLIC)));
+        when(expenseRepository.existsActiveByEvent(eventId)).thenReturn(true);
+        var command = new UpdateEventCommand(eventId, ownerId, null, null, null, null, null, null, null, null, null,
+                "USD",
+                null, null);
+
+        assertThatThrownBy(() -> service.update(command)).isInstanceOf(InvalidEventDataException.class)
+                .hasMessageContaining("moneda");
+        verify(eventRepository, never()).save(any());
+    }
+
+    @Test
+    void sameCurrencyIsFineWithExpenses() {
+        when(eventRepository.findById(eventId)).thenReturn(Optional.of(event(EventVisibility.PUBLIC)));
+        when(eventRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        var command = new UpdateEventCommand(eventId, ownerId, null, null, null, null, null, null, null, null, null,
+                "EUR",
+                null, null);
+
+        assertThat(service.update(command).event().getCurrency()).isEqualTo("EUR");
+        verify(expenseRepository, never()).existsActiveByEvent(any());
     }
 
     @Test
