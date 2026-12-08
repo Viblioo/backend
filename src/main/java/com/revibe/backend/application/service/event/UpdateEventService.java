@@ -5,6 +5,7 @@ import com.revibe.backend.application.ports.input.event.UpdateEventResult;
 import com.revibe.backend.application.ports.input.event.UpdateEventUseCase;
 import com.revibe.backend.application.ports.output.event.EventParticipantRepositoryPort;
 import com.revibe.backend.application.ports.output.event.EventRepositoryPort;
+import com.revibe.backend.application.ports.output.expense.ExpenseRepositoryPort;
 import com.revibe.backend.application.ports.output.outbox.GraphOutboxPort;
 import com.revibe.backend.application.ports.output.storage.FileStoragePort;
 import com.revibe.backend.domain.exception.EventNotEditableException;
@@ -31,6 +32,7 @@ public class UpdateEventService implements UpdateEventUseCase {
     private final EventParticipantRepositoryPort participantRepository;
     private final GraphOutboxPort outboxRepository;
     private final FileStoragePort fileStorage;
+    private final ExpenseRepositoryPort expenseRepository;
     private final Clock clock;
 
     @Override
@@ -41,6 +43,7 @@ public class UpdateEventService implements UpdateEventUseCase {
         var now = Instant.now(clock);
         ensureCanEdit(event, command, now);
         validateFields(command, now);
+        ensureCurrencyCanChange(event, command);
 
         // Si algo falla después de esto, la transacción hace rollback y no se guarda nada
         event.update(
@@ -86,6 +89,14 @@ public class UpdateEventService implements UpdateEventUseCase {
         }
         if (!event.getEndsAt().isAfter(now)) {
             throw EventNotEditableException.finished();
+        }
+    }
+
+    /** Los gastos del Tricount están en la moneda del evento: con gastos ya no se puede cambiar. */
+    private void ensureCurrencyCanChange(Event event, UpdateEventCommand command) {
+        if (command.currency() != null && !command.currency().equals(event.getCurrency())
+                && expenseRepository.existsActiveByEvent(event.getId())) {
+            throw new InvalidEventDataException("currency", "No se puede cambiar la moneda de un plan con gastos");
         }
     }
 
