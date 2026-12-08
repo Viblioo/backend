@@ -6,7 +6,9 @@ import com.revibe.backend.domain.model.ParticipantStatus;
 import com.revibe.backend.infrastructure.adapters.output.persistence.postgres.entity.EventParticipantId;
 import com.revibe.backend.infrastructure.adapters.output.persistence.postgres.mapper.EventParticipantPersistenceMapper;
 import com.revibe.backend.infrastructure.adapters.output.persistence.postgres.repository.EventParticipantJpaRepository;
+import java.util.EnumSet;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -46,5 +48,16 @@ public class EventParticipantPersistenceAdapter implements EventParticipantRepos
     @Override
     public long countByStatus(UUID eventId, ParticipantStatus status) {
         return jpaRepository.countByIdEventIdAndStatus(eventId, status);
+    }
+
+    @Override
+    public Set<UUID> findAcceptedUserIds(UUID eventId) {
+        return jpaRepository.findUserIdsByEventAndStatus(eventId, ParticipantStatus.ACCEPTED);
+    }
+
+    @Override
+    public boolean hasBeenMember(UUID eventId, UUID userId) {
+        return jpaRepository.existsByIdEventIdAndIdUserIdAndStatusIn(eventId, userId,
+                EnumSet.of(ParticipantStatus.ACCEPTED, ParticipantStatus.LEFT));
     }
 }
