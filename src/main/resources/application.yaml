@@ -60,9 +60,21 @@ revibe:
   activation:
     success-url: ${ACTIVATION_SUCCESS_URL:/activation/success.html}
     error-url: ${ACTIVATION_ERROR_URL:/activation/error.html}
+  # Almacén de ficheros S3 compatible: RustFS (docker compose) en local, Cloudflare R2 en producción.
+  # Bucket privado: la app sube y descarga con URLs firmadas.
   storage:
-    # Base de las URLs de los ficheros subidos (portadas...): URL pública del bucket de R2 o del CDN.
-    public-base-url: ${STORAGE_PUBLIC_BASE_URL:http://localhost:8080/files}
+    endpoint: ${STORAGE_ENDPOINT:http://localhost:9000}
+    # Host con el que el MÓVIL llega al almacén; va dentro de la firma. Emulador Android: http://10.0.2.2:9000.
+    # Móvil real: http://<IP del PC>:9000. En R2, igual que endpoint.
+    public-endpoint: ${STORAGE_PUBLIC_ENDPOINT:http://localhost:9000}
+    region: ${STORAGE_REGION:us-east-1} # en R2: auto
+    bucket: ${STORAGE_BUCKET:revibe-dev}
+    # Por defecto las del RustFS de docker-compose; en producción, las del token de R2
+    access-key: ${STORAGE_ACCESS_KEY:revibe}
+    secret-key: ${STORAGE_SECRET_KEY:revibe1234}
+    path-style: true
+    upload-url-ttl: 15m # menor que revibe.album.pending-ttl-minutes
+    download-url-ttl: 1h
   two-factor:
     # Clave AES-256 (32 bytes en Base64) con la que se cifran los secretos TOTP en user_2fa.
     # Generar con: openssl rand -base64 32. Si se pierde, los usuarios con 2FA no podrán entrar.
@@ -71,4 +83,16 @@ revibe:
     page-size-default: 30
     page-size-max: 100
     body-max-length: 2000
+  album:
+    allowed-content-types: image/jpeg,image/png,image/webp,image/heic
+    max-photo-bytes: 15728640 # 15 MB; la app comprime a 2048 px antes de subir
+    max-pending-per-user: 20
+    max-photos-per-event: 1000
+    max-per-request: 10
+    # Tiempo para confirmar una subida desde que se pidió; después la limpia el job.
+    # Tiene que ser mayor que la validez de la URL de subida.
+    pending-ttl-minutes: 60
+    page-size-default: 30
+    page-size-max: 100
+    cleanup-batch-size: 200
 
