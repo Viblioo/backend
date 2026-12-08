@@ -39,8 +39,36 @@ services:
       test: ["CMD-SHELL", "wget -qO- http://localhost:7474/ || exit 1"]
       interval: 10s
       retries: 10
-      
+
+  # Almacén S3 compatible para las fotos (en producción, Cloudflare R2). Consola web: http://localhost:9001
+  rustfs:
+    image: rustfs/rustfs:1.0.7
+    environment:
+      RUSTFS_ACCESS_KEY: revibe
+      RUSTFS_SECRET_KEY: revibe1234
+      RUSTFS_CONSOLE_ENABLE: "true"
+    ports:
+      - "9000:9000" # API S3
+      - "9001:9001" # consola
+    volumes: [rustfs_data:/data]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://127.0.0.1:9000/health/ready || exit 1"]
+      interval: 5s
+      retries: 10
+
+  # Crea el bucket la primera vez y termina. Si ya existe no hace nada.
+  storage-init:
+    image: amazon/aws-cli:2.43.4
+    depends_on:
+      rustfs: { condition: service_healthy }
+    environment:
+      AWS_ACCESS_KEY_ID: revibe
+      AWS_SECRET_ACCESS_KEY: revibe1234
+      AWS_DEFAULT_REGION: us-east-1
+    entrypoint: ["sh", "-c", "aws --endpoint-url http://rustfs:9000 s3api head-bucket --bucket revibe-dev 2>/dev/null || aws --endpoint-url http://rustfs:9000 s3api create-bucket --bucket revibe-dev"]
+
 volumes:
   pg_data:
   redis_data:
   neo4j_data:
+  rustfs_data:
