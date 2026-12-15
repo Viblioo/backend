@@ -17,6 +17,7 @@ import com.revibe.backend.domain.model.EventStatus;
 import com.revibe.backend.domain.model.EventVisibility;
 import com.revibe.backend.domain.model.OutboxEvent;
 import com.revibe.backend.domain.model.OutboxEventType;
+import com.revibe.backend.domain.model.StorageKeys;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Locale;
@@ -43,6 +44,7 @@ public class UpdateEventService implements UpdateEventUseCase {
         var now = Instant.now(clock);
         ensureCanEdit(event, command, now);
         validateFields(command, now);
+        ensureAlbumTimesCanChange(event, command, now);
         ensureCurrencyCanChange(event, command);
 
         // Si algo falla después de esto, la transacción hace rollback y no se guarda nada
@@ -92,6 +94,20 @@ public class UpdateEventService implements UpdateEventUseCase {
         }
     }
 
+    /**
+     * El álbum secreto se abre en startsAt y se revela en endsAt. Una vez empezado el plan, mover el inicio cerraría un
+     * álbum con fotos ya subidas, y poner el fin en el pasado lo revelaría de golpe.
+     */
+    private void ensureAlbumTimesCanChange(Event event, UpdateEventCommand command, Instant now) {
+        boolean started = !now.isBefore(event.getStartsAt());
+        if (started && command.startsAt() != null && !command.startsAt().equals(event.getStartsAt())) {
+            throw new InvalidEventDataException("startsAt", "El plan ya ha empezado: no se puede cambiar el inicio");
+        }
+        if (command.endsAt() != null && !command.endsAt().isAfter(now)) {
+            throw new InvalidEventDataException("endsAt", "La fecha de fin tiene que ser futura");
+        }
+    }
+
     /** Los gastos del Tricount están en la moneda del evento: con gastos ya no se puede cambiar. */
     private void ensureCurrencyCanChange(Event event, UpdateEventCommand command) {
         if (command.currency() != null && !command.currency().equals(event.getCurrency())
@@ -110,6 +126,9 @@ public class UpdateEventService implements UpdateEventUseCase {
         }
         if ((command.lat() == null) != (command.lon() == null)) {
             throw new InvalidEventDataException("lat", "lat y lon tienen que venir juntos");
+        }
+        if (!StorageKeys.isAllowedClientKey(command.coverKey())) {
+            throw new InvalidEventDataException("coverKey", "Portada no válida");
         }
         if (command.startsAt() != null && command.startsAt().isBefore(now)) {
             throw new InvalidEventDataException("startsAt", "El evento no puede empezar en el pasado");

@@ -306,4 +306,65 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         pd.setTitle("Petición duplicada");
         return pd;
     }
+
+    // ----- Álbum -----
+
+    @ExceptionHandler(InvalidPhotoException.class)
+    public ProblemDetail handleInvalidPhoto(InvalidPhotoException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Datos de la foto no válidos");
+        pd.setTitle("Validación fallida");
+        pd.setProperty("errors", Map.of(ex.getField(), ex.getMessage()));
+        return pd;
+    }
+
+    @ExceptionHandler(AlbumNotOpenException.class)
+    public ProblemDetail handleAlbumNotOpen(AlbumNotOpenException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        pd.setTitle("Álbum cerrado");
+        return pd;
+    }
+
+    @ExceptionHandler(AlbumLimitExceededException.class)
+    public ProblemDetail handleAlbumLimitExceeded(AlbumLimitExceededException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage());
+        pd.setTitle("Límite del álbum");
+        return pd;
+    }
+
+    @ExceptionHandler(PhotoNotFoundException.class)
+    public ProblemDetail handlePhotoNotFound(PhotoNotFoundException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        pd.setTitle("Foto no encontrada");
+        return pd;
+    }
+
+    @ExceptionHandler(PhotoDeleteNotAllowedException.class)
+    public ProblemDetail handlePhotoDeleteNotAllowed(PhotoDeleteNotAllowedException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
+        pd.setTitle("No puedes borrar esta foto");
+        return pd;
+    }
+
+    /** 409: la app puede reintentar la confirmación en unos segundos. */
+    @ExceptionHandler(PhotoUploadNotCompletedException.class)
+    public ProblemDetail handlePhotoUploadNotCompleted(PhotoUploadNotCompletedException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        pd.setTitle("Subida sin terminar");
+        return pd;
+    }
+
+    /** 410: esa subida ya no vale, hay que pedir otra URL. */
+    @ExceptionHandler(PhotoUploadExpiredException.class)
+    public ProblemDetail handlePhotoUploadExpired(PhotoUploadExpiredException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.GONE, ex.getMessage());
+        pd.setTitle("Subida caducada");
+        return pd;
+    }
+
+    @ExceptionHandler(PhotoRejectedException.class)
+    public ProblemDetail handlePhotoRejected(PhotoRejectedException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, ex.getMessage());
+        pd.setTitle("Foto rechazada");
+        return pd;
+    }
 }

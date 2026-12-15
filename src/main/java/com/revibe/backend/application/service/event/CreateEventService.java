@@ -3,6 +3,7 @@ package com.revibe.backend.application.service.event;
 import com.revibe.backend.application.ports.input.event.CreateEventCommand;
 import com.revibe.backend.application.ports.input.event.CreateEventResult;
 import com.revibe.backend.application.ports.input.event.CreateEventUseCase;
+import com.revibe.backend.application.ports.output.album.AlbumRepositoryPort;
 import com.revibe.backend.application.ports.output.event.EventParticipantRepositoryPort;
 import com.revibe.backend.application.ports.output.event.EventRepositoryPort;
 import com.revibe.backend.application.ports.output.outbox.GraphOutboxPort;
@@ -30,6 +31,7 @@ public class CreateEventService implements CreateEventUseCase {
     private final EventParticipantRepositoryPort participantRepository;
     private final GraphOutboxPort outboxRepository;
     private final FileStoragePort fileStorage;
+    private final AlbumRepositoryPort albumRepository;
     private final Clock clock;
 
     @Override
@@ -46,6 +48,10 @@ public class CreateEventService implements CreateEventUseCase {
 
         if (!command.endsAt().isAfter(command.startsAt())) {
             throw new InvalidEventDataException("endsAt", "La fecha de fin debe ser posterior a la de inicio");
+        }
+
+        if (!StorageKeys.isAllowedClientKey(command.coverKey())) {
+            throw new InvalidEventDataException("coverKey", "Portada no válida");
         }
 
         if (command.maxParticipants() != null && command.maxParticipants() < 2) {
@@ -75,6 +81,9 @@ public class CreateEventService implements CreateEventUseCase {
 
         // El creador es participante con rol owner desde el principio (misma transacción)
         participantRepository.save(EventParticipant.owner(saved.getId(), saved.getOwnerId()));
+
+        // Cada plan tiene su álbum secreto desde que se crea
+        albumRepository.save(Album.forEvent(saved.getId(), Instant.now(clock)));
 
         // Misma transacción que el INSERT del evento: o se guardan los dos o ninguno
         String payload = "{\"eventId\":\"%s\",\"ownerId\":\"%s\",\"categoryId\":%d,\"visibility\":\"%s\",\"startsAt\":\"%s\",\"lat\":%s,\"lon\":%s}"
