@@ -1,0 +1,130 @@
+package com.revibe.backend.domain.model;
+
+import com.revibe.backend.domain.exception.InvalidPostDataException;
+import com.revibe.backend.domain.exception.NotPostAuthorException;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+
+/**
+ * Una publicación (tabla post): fotos elegidas del álbum de un evento, una de ellas de portada, con título y lugar. Las
+ * fotos son siempre de un único evento; que de verdad estén en su álbum lo comprueba el servicio, que es quien las lee.
+ */
+@Getter
+@AllArgsConstructor
+public class Post {
+
+    public static final int MAX_PHOTOS = 20;
+    public static final int MAX_TITLE_LENGTH = 100; // post.title es VARCHAR(100)
+    public static final int MAX_PLACE_LENGTH = 150; // post.place_name es VARCHAR(150)
+
+    private static final BigDecimal MAX_LAT = BigDecimal.valueOf(90);
+    private static final BigDecimal MAX_LON = BigDecimal.valueOf(180);
+
+    private UUID id; // lo genera la BD; null hasta guardar
+    private UUID authorId;
+    private UUID eventId;
+    private String title;
+    private String placeName;
+    private BigDecimal lat;
+    private BigDecimal lon;
+    private List<UUID> photoIds; // en el orden en que se enseñan
+    private UUID coverPhotoId;
+    private Instant createdAt; // null hasta guardar
+    private Instant updatedAt;
+
+    public static Post create(UUID authorId, UUID eventId, String title, String placeName, BigDecimal lat,
+            BigDecimal lon, List<UUID> photoIds, UUID coverPhotoId) {
+        var post = new Post(null, authorId, eventId, cleanTitle(title), cleanPlace(placeName), null, null,
+                checkPhotos(photoIds), null, null, null);
+        post.setLocation(lat, lon);
+        post.setCover(coverPhotoId);
+        return post;
+    }
+
+    /**
+     * Cambia lo que no viene a null. lat y lon van juntos. Si cambian las fotos, la portada tiene que seguir en ellas.
+     */
+    public void update(String title, String placeName, BigDecimal lat, BigDecimal lon, List<UUID> photoIds,
+            UUID coverPhotoId) {
+        if (title != null) {
+            this.title = cleanTitle(title);
+        }
+        if (placeName != null) {
+            this.placeName = cleanPlace(placeName);
+        }
+        if (lat != null || lon != null) {
+            setLocation(lat, lon);
+        }
+        if (photoIds != null) {
+            this.photoIds = checkPhotos(photoIds);
+        }
+        setCover(coverPhotoId != null ? coverPhotoId : this.coverPhotoId);
+    }
+
+    /** Editar y borrar es solo del autor. */
+    public void checkAuthor(UUID userId) {
+        if (!authorId.equals(userId)) {
+            throw new NotPostAuthorException();
+        }
+    }
+
+    private void setLocation(BigDecimal lat, BigDecimal lon) {
+        if (lat == null || lon == null) {
+            throw new InvalidPostDataException("lat", "lat y lon tienen que venir juntos");
+        }
+        if (lat.abs().compareTo(MAX_LAT) > 0) {
+            throw new InvalidPostDataException("lat", "Latitud no válida");
+        }
+        if (lon.abs().compareTo(MAX_LON) > 0) {
+            throw new InvalidPostDataException("lon", "Longitud no válida");
+        }
+        this.lat = lat;
+        this.lon = lon;
+    }
+
+    private void setCover(UUID coverPhotoId) {
+        if (coverPhotoId == null || !photoIds.contains(coverPhotoId)) {
+            throw new InvalidPostDataException("coverPhotoId", "La portada tiene que ser una de las fotos");
+        }
+        this.coverPhotoId = coverPhotoId;
+    }
+
+    private static String cleanTitle(String title) {
+        return cleanText(title, "title", "El título", MAX_TITLE_LENGTH);
+    }
+
+    private static String cleanPlace(String placeName) {
+        return cleanText(placeName, "placeName", "El lugar", MAX_PLACE_LENGTH);
+    }
+
+    private static String cleanText(String value, String field, String label, int maxLength) {
+        String stripped = value == null ? "" : value.strip();
+        if (stripped.isEmpty()) {
+            throw new InvalidPostDataException(field, label + " no puede estar vacío");
+        }
+        if (stripped.length() > maxLength) {
+            throw new InvalidPostDataException(field, label + " admite como mucho " + maxLength + " caracteres");
+        }
+        return stripped;
+    }
+
+    private static List<UUID> checkPhotos(List<UUID> photoIds) {
+        if (photoIds == null || photoIds.isEmpty()) {
+            throw new InvalidPostDataException("photoIds", "Elige al menos una foto");
+        }
+        if (photoIds.size() > MAX_PHOTOS) {
+            throw new InvalidPostDataException("photoIds", "Como mucho " + MAX_PHOTOS + " fotos");
+        }
+        // anyMatch y no contains(null): List.of(...).contains(null) lanza NullPointerException
+        if (photoIds.stream().anyMatch(Objects::isNull) || new HashSet<>(photoIds).size() != photoIds.size()) {
+            throw new InvalidPostDataException("photoIds", "Hay fotos repetidas o vacías");
+        }
+        return List.copyOf(photoIds);
+    }
+}
