@@ -57,6 +57,18 @@ public class PhotoPersistenceAdapter implements PhotoRepositoryPort {
     }
 
     @Override
+    public List<Photo> findAllByIds(Collection<UUID> photoIds) {
+        // Un IN () vacío es SQL no válido: sin ids no hace falta ir a la base de datos
+        if (photoIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("SELECT " + COLUMNS + " FROM photo WHERE id IN (:ids)")
+                .param("ids", List.copyOf(photoIds))
+                .query(PhotoPersistenceAdapter::map)
+                .list();
+    }
+
+    @Override
     public void update(Photo photo) {
         jdbc.sql("""
                 UPDATE photo
