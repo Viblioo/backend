@@ -38,6 +38,6 @@ public class UpdatePostService implements UpdatePostUseCase {
             postPhotos.requireFromAlbum(post.getEventId(), post.getPhotoIds());
         }
 
-        return postPhotos.toView(postRepository.save(post));
+        return postPhotos.toView(postRepository.save(post), command.userId());
     }
 }

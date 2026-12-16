@@ -414,4 +414,18 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         pd.setTitle("Álbum sin revelar");
         return pd;
     }
+
+    @ExceptionHandler(CommentNotFoundException.class)
+    public ProblemDetail handleCommentNotFound(CommentNotFoundException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        pd.setTitle("Comentario no encontrado");
+        return pd;
+    }
+
+    @ExceptionHandler(CommentDeleteNotAllowedException.class)
+    public ProblemDetail handleCommentDeleteNotAllowed(CommentDeleteNotAllowedException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
+        pd.setTitle("Sin permiso");
+        return pd;
+    }
 }

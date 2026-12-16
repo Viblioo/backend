@@ -39,6 +39,6 @@ public class CreatePostService implements CreatePostUseCase {
                 command.lon(), command.photoIds(), command.coverPhotoId());
         List<Photo> photos = postPhotos.requireFromAlbum(event.getId(), post.getPhotoIds());
 
-        return postPhotos.toView(postRepository.save(post), photos);
+        return postPhotos.toView(postRepository.save(post), photos, command.userId());
     }
 }
