@@ -22,8 +22,13 @@ public class UpdatePostService implements UpdatePostUseCase {
     @Override
     @Transactional
     public PostView update(UpdatePostCommand command) {
-        Post post = postRepository.findById(command.postId()).orElseThrow(PostNotFoundException::new);
+        // Bloqueada hasta el commit: otra edición a la vez espera y no pisa lo que se guarde aquí
+        Post post = postRepository.findByIdForUpdate(command.postId()).orElseThrow(PostNotFoundException::new);
         post.checkAuthor(command.userId());
+
+        // Fuera las fotos borradas del álbum antes de editar: la portada que se guarda es la que se enseña y no se
+        // puede elegir de portada una foto borrada, aunque no vengan photoIds
+        post.retainPhotos(postPhotos.visibleIds(post.getPhotoIds()));
 
         post.update(command.title(), command.placeName(), command.lat(), command.lon(), command.photoIds(),
                 command.coverPhotoId());

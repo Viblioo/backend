@@ -78,11 +78,20 @@ public class PostPersistenceAdapter implements PostRepositoryPort {
 
     @Override
     public Optional<Post> findById(UUID postId) {
-        List<UUID> photoIds = jdbc.sql("SELECT photo_id FROM post_photo WHERE post_id = :postId ORDER BY position")
-                .param("postId", postId)
-                .query(UUID.class)
-                .list();
-        return jdbc.sql("SELECT " + COLUMNS + " FROM post WHERE id = :id")
+        return find(postId, "");
+    }
+
+    @Override
+    public Optional<Post> findByIdForUpdate(UUID postId) {
+        return find(postId, " FOR UPDATE");
+    }
+
+    /**
+     * Primero la fila de post (bloqueándola si se pide) y luego sus fotos: con el bloqueo puesto, las fotos leídas son
+     * las de la misma versión que la portada.
+     */
+    private Optional<Post> find(UUID postId, String lock) {
+        return jdbc.sql("SELECT " + COLUMNS + " FROM post WHERE id = :id" + lock)
                 .param("id", postId)
                 .query((rs, rowNum) -> new Post(
                         rs.getObject("id", UUID.class),
@@ -92,11 +101,21 @@ public class PostPersistenceAdapter implements PostRepositoryPort {
                         rs.getString("place_name"),
                         rs.getBigDecimal("lat"),
                         rs.getBigDecimal("lon"),
-                        photoIds,
+                        List.of(),
                         rs.getObject("cover_photo_id", UUID.class),
                         instant(rs, "created_at"),
                         instant(rs, "updated_at")))
-                .optional();
+                .optional()
+                .map(post -> new Post(post.getId(), post.getAuthorId(), post.getEventId(), post.getTitle(),
+                        post.getPlaceName(), post.getLat(), post.getLon(), findPhotoIds(postId),
+                        post.getCoverPhotoId(), post.getCreatedAt(), post.getUpdatedAt()));
+    }
+
+    private List<UUID> findPhotoIds(UUID postId) {
+        return jdbc.sql("SELECT photo_id FROM post_photo WHERE post_id = :postId ORDER BY position")
+                .param("postId", postId)
+                .query(UUID.class)
+                .list();
     }
 
     @Override

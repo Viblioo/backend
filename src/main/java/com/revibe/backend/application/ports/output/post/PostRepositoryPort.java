@@ -11,6 +11,13 @@ public interface PostRepositoryPort {
 
     Optional<Post> findById(UUID postId);
 
+    /**
+     * Como {@link #findById}, pero bloquea la fila de post hasta el final de la transacción (SELECT ... FOR UPDATE)
+     * antes de leer sus fotos: dos ediciones a la vez se hacen una detrás de otra y la segunda ve lo que guardó la
+     * primera.
+     */
+    Optional<Post> findByIdForUpdate(UUID postId);
+
     /** Borra la publicación y sus filas de post_photo. Las fotos siguen en el álbum. */
     void delete(UUID postId);
 }

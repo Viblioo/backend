@@ -14,6 +14,7 @@ import com.revibe.backend.domain.model.Photo;
 import com.revibe.backend.domain.model.Post;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -46,6 +47,15 @@ public class PostPhotos {
             throw notInAlbum();
         }
         return photos;
+    }
+
+    /** Los ids de {@code photoIds} que siguen visibles en el álbum (no borrados). */
+    public Set<UUID> visibleIds(List<UUID> photoIds) {
+        return photoRepository.findAllByIds(photoIds)
+                .stream()
+                .filter(Photo::isVisibleInGallery)
+                .map(Photo::getId)
+                .collect(Collectors.toSet());
     }
 
     /**

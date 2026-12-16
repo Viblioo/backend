@@ -9,6 +9,7 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
@@ -81,6 +82,40 @@ class PostTest {
 
         post.update(null, null, null, null, List.of(b), b);
         assertThat(post.getPhotoIds()).containsExactly(b);
+    }
+
+    @Test
+    void deletedCoverIsReplacedByTheFirstRemainingPhoto() {
+        UUID c = UUID.randomUUID();
+        Post post = Post.create(author, eventId, "Cena", "Madrid", LAT, LON, List.of(a, b, c), a);
+
+        post.retainPhotos(Set.of(b, c));
+        post.update(null, null, null, null, List.of(b, c), null);
+
+        assertThat(post.getPhotoIds()).containsExactly(b, c);
+        assertThat(post.getCoverPhotoId()).isEqualTo(b);
+    }
+
+    @Test
+    void deletedPhotoCannotBeChosenAsCover() {
+        Post post = Post.create(author, eventId, "Cena", "Madrid", LAT, LON, List.of(a, b), a);
+
+        post.retainPhotos(Set.of(a));
+
+        assertThatThrownBy(() -> post.update(null, null, null, null, null, b))
+                .extracting("field")
+                .isEqualTo("coverPhotoId");
+    }
+
+    @Test
+    void withAllPhotosDeletedNewPhotosAreRequired() {
+        Post post = Post.create(author, eventId, "Cena", "Madrid", LAT, LON, List.of(a), a);
+
+        post.retainPhotos(Set.of());
+
+        assertThatThrownBy(() -> post.update("Otra", null, null, null, null, null))
+                .extracting("field")
+                .isEqualTo("photoIds");
     }
 
     @Test

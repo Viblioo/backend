@@ -4,6 +4,7 @@ import com.revibe.backend.domain.exception.InvalidPostDataException;
 import com.revibe.backend.domain.exception.NotPostAuthorException;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -61,10 +62,22 @@ public class Post {
         if (lat != null || lon != null) {
             setLocation(lat, lon);
         }
-        if (photoIds != null) {
-            this.photoIds = checkPhotos(photoIds);
-        }
+        // Sin photoIds se revalidan las que quedan: si se borraron todas del álbum, hay que mandar otras
+        this.photoIds = checkPhotos(photoIds != null ? photoIds : this.photoIds);
         setCover(coverPhotoId != null ? coverPhotoId : this.coverPhotoId);
+    }
+
+    /**
+     * Quita las fotos que ya no siguen en el álbum (el borrado allí es lógico y no toca post_photo), manteniendo el
+     * orden. Si se fue la portada, pasa a serlo la primera que quede: la misma que ya enseñaba la respuesta. Se llama
+     * antes de {@link #update}, para que lo que se guarda coincida con lo que se ve y no se pueda elegir de portada una
+     * foto borrada.
+     */
+    public void retainPhotos(Collection<UUID> visiblePhotoIds) {
+        this.photoIds = photoIds.stream().filter(visiblePhotoIds::contains).toList();
+        if (!photoIds.contains(coverPhotoId)) {
+            this.coverPhotoId = photoIds.isEmpty() ? null : photoIds.getFirst();
+        }
     }
 
     /** Editar y borrar es solo del autor. */
