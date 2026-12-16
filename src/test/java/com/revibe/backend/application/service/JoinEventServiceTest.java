@@ -93,6 +93,20 @@ class JoinEventServiceTest {
     }
 
     @Test
+    void removedUserCannotComeBack() {
+        givenEvent(EventVisibility.PUBLIC, EventStatus.ACTIVE, null);
+        givenRow(ParticipantStatus.REMOVED);
+        assertThatThrownBy(() -> service.join(new JoinEventCommand(eventId, userId)))
+                .isInstanceOf(EventNotJoinableException.class);
+
+        // En uno privado, para un expulsado ya no existe
+        givenEvent(EventVisibility.PRIVATE, EventStatus.ACTIVE, null);
+        assertThatThrownBy(() -> service.join(new JoinEventCommand(eventId, userId)))
+                .isInstanceOf(EventNotFoundException.class);
+        verify(participantRepository, never()).save(any());
+    }
+
+    @Test
     void blockedUserDoesNotSeeTheEvent() {
         givenEvent(EventVisibility.PUBLIC, EventStatus.ACTIVE, null);
         when(socialGraph.isBlockedEitherWay(ownerId, userId)).thenReturn(true);

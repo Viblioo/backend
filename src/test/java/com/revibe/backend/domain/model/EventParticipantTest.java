@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.revibe.backend.domain.exception.AlreadyParticipantException;
+import com.revibe.backend.domain.exception.EventNotJoinableException;
 import com.revibe.backend.domain.exception.NoPendingInvitationException;
 import com.revibe.backend.domain.exception.NotParticipantException;
 import com.revibe.backend.domain.exception.ParticipantNotRemovableException;
@@ -19,8 +20,8 @@ class EventParticipantTest {
     private final UUID eventId = UUID.randomUUID();
 
     @ParameterizedTest
-    @EnumSource(value = ParticipantStatus.class, names = {"LEFT", "DECLINED"})
-    void reinviteBringsBackSomeoneWhoLeftOrDeclined(ParticipantStatus status) {
+    @EnumSource(value = ParticipantStatus.class, names = {"LEFT", "DECLINED", "REMOVED"})
+    void reinviteBringsBackSomeoneWhoIsOut(ParticipantStatus status) {
         UUID inviter = UUID.randomUUID();
         var p = participant(ParticipantRole.MEMBER, status);
 
@@ -48,11 +49,21 @@ class EventParticipantTest {
         assertThatThrownBy(() -> accepted.decline(NOW)).isInstanceOf(NoPendingInvitationException.class);
     }
 
-    @ParameterizedTest
-    @EnumSource(value = ParticipantStatus.class, names = {"ACCEPTED", "INVITED"})
-    void ownerRemovesAMemberOrCancelsAnInvitation(ParticipantStatus status) {
+    @Test
+    void ownerRemovesAMemberWhoCannotComeBackAlone() {
         var owner = participant(ParticipantRole.OWNER, ParticipantStatus.ACCEPTED);
-        var target = participant(ParticipantRole.MEMBER, status);
+        var target = participant(ParticipantRole.MEMBER, ParticipantStatus.ACCEPTED);
+
+        target.removeBy(owner, NOW);
+
+        assertThat(target.getStatus()).isEqualTo(ParticipantStatus.REMOVED);
+        assertThatThrownBy(() -> target.join(NOW)).isInstanceOf(EventNotJoinableException.class);
+    }
+
+    @Test
+    void cancellingAnInvitationIsNotAnExpulsion() {
+        var owner = participant(ParticipantRole.OWNER, ParticipantStatus.ACCEPTED);
+        var target = participant(ParticipantRole.MEMBER, ParticipantStatus.INVITED);
 
         target.removeBy(owner, NOW);
 
@@ -103,7 +114,8 @@ class EventParticipantTest {
 
         var owner = participant(ParticipantRole.OWNER, ParticipantStatus.ACCEPTED);
         otherAdmin.removeBy(owner, NOW);
-        assertThat(otherAdmin.getStatus()).isEqualTo(ParticipantStatus.LEFT);
+        assertThat(otherAdmin.getStatus()).isEqualTo(ParticipantStatus.REMOVED);
+        assertThat(otherAdmin.getRole()).isEqualTo(ParticipantRole.MEMBER); // si vuelve, vuelve sin ser admin
     }
 
     @Test

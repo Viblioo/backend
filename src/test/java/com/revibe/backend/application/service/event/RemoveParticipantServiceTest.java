@@ -68,7 +68,7 @@ class RemoveParticipantServiceTest {
 
         service.remove(new RemoveParticipantCommand(eventId, ownerId, targetId));
 
-        assertThat(target.getStatus()).isEqualTo(ParticipantStatus.LEFT);
+        assertThat(target.getStatus()).isEqualTo(ParticipantStatus.REMOVED);
         var outbox = ArgumentCaptor.forClass(OutboxEvent.class);
         verify(outboxRepository).save(outbox.capture());
         assertThat(outbox.getValue().getEventType()).isEqualTo(OutboxEventType.EVENT_LEFT);

@@ -76,7 +76,8 @@ public class ParticipantController {
         return ResponseEntity.ok(InviteParticipantsResponse.from(result));
     }
 
-    @Operation(summary = "Quitar participante", description = "Expulsa a un participante o cancela su invitación. Solo organizadores; a un admin solo lo quita el owner.")
+    @Operation(summary = "Quitar participante", description = "Expulsa a un participante o cancela su invitación. Solo organizadores; a un admin solo lo quita el owner. "
+            + "El expulsado no puede volver a unirse salvo que un organizador le invite otra vez.")
     @ApiResponse(responseCode = "204", description = "Participante quitado")
     @ApiResponse(responseCode = "401", description = "Sin token o token no válido")
     @ApiResponse(responseCode = "403", description = "No puedes quitar a este participante", content = @Content(mediaType = "application/problem+json"))
@@ -92,7 +93,7 @@ public class ParticipantController {
         return ResponseEntity.noContent().build();
     }
 
-    /** Solo accepted, invited y requested: left y declined no se listan. */
+    /** Solo accepted, invited y requested: left, declined y removed no se listan. */
     private static ParticipantStatus parseStatus(String status) {
         return switch (status.toLowerCase(Locale.ROOT)) {
             case "accepted" -> ParticipantStatus.ACCEPTED;

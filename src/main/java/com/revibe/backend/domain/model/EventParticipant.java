@@ -1,6 +1,7 @@
 package com.revibe.backend.domain.model;
 
 import com.revibe.backend.domain.exception.AlreadyParticipantException;
+import com.revibe.backend.domain.exception.EventNotJoinableException;
 import com.revibe.backend.domain.exception.NoPendingInvitationException;
 import com.revibe.backend.domain.exception.NotParticipantException;
 import com.revibe.backend.domain.exception.OwnerCannotLeaveException;
@@ -17,7 +18,7 @@ public class EventParticipant {
     private UUID eventId;
     private UUID userId;
     private ParticipantRole role; // 'owner' | 'admin' | 'member'
-    private ParticipantStatus status; // 'invited' | 'requested' | 'accepted' | 'declined' | 'left'
+    private ParticipantStatus status; // 'invited' | 'requested' | 'accepted' | 'declined' | 'left' | 'removed'
     private UUID invitedBy; // null si entró por su cuenta
     private UUID lastReadMessageId; // último mensaje leído del chat; null si no ha leído ninguno
     private Instant chatMutedUntil; // chat silenciado hasta esa fecha; null si no
@@ -42,10 +43,13 @@ public class EventParticipant {
                 null, null, null, null);
     }
 
-    /** Aceptar una invitación o volver tras irse/rechazar. La PK es (event_id, user_id): se reactiva la misma fila. */
+    /** Aceptar una invitación o volver tras irse/rechazar (un expulsado no puede). La PK es (event_id, user_id): se reactiva la misma fila. */
     public void join(Instant now) {
         if (status == ParticipantStatus.ACCEPTED || status == ParticipantStatus.REQUESTED) {
             throw new AlreadyParticipantException();
+        }
+        if (isRemoved()) {
+            throw EventNotJoinableException.removed();
         }
         this.status = ParticipantStatus.ACCEPTED;
         this.updatedAt = now;
@@ -64,11 +68,11 @@ public class EventParticipant {
     }
 
     /**
-     * Volver a invitar a quien rechazó o se fue: se reutiliza la misma fila. Desde INVITED no se llama (el servicio lo
-     * trata antes como "ya invitado").
+     * Volver a invitar a quien rechazó, se fue o fue expulsado (esto último solo un organizador: lo comprueba el
+     * servicio). Se reutiliza la misma fila. Desde INVITED no se llama (el servicio lo trata antes como "ya invitado").
      */
     public void reinvite(UUID invitedBy, Instant now) {
-        if (status != ParticipantStatus.DECLINED && status != ParticipantStatus.LEFT) {
+        if (status != ParticipantStatus.DECLINED && status != ParticipantStatus.LEFT && !isRemoved()) {
             throw new AlreadyParticipantException();
         }
         this.status = ParticipantStatus.INVITED;
@@ -87,7 +91,8 @@ public class EventParticipant {
 
     /**
      * Expulsar a un aceptado o cancelar una invitación. Solo un organizador aceptado; nadie quita al owner ni a sí
-     * mismo (para eso está leave); a un admin solo lo quita el owner. Queda en LEFT porque la tabla no tiene 'removed'.
+     * mismo (para eso está leave); a un admin solo lo quita el owner. El expulsado queda en REMOVED y
+     * pierde el rol de admin; la invitación cancelada, en LEFT.
      */
     public void removeBy(EventParticipant actor, Instant now) {
         if (!actor.isOrganizer() || !actor.isAccepted()) {
@@ -105,7 +110,8 @@ public class EventParticipant {
         if (status != ParticipantStatus.ACCEPTED && status != ParticipantStatus.INVITED) {
             throw new NotParticipantException();
         }
-        this.status = ParticipantStatus.LEFT;
+        this.status = isAccepted() ? ParticipantStatus.REMOVED : ParticipantStatus.LEFT;
+        this.role = ParticipantRole.MEMBER;
         this.updatedAt = now;
     }
 
@@ -119,6 +125,10 @@ public class EventParticipant {
 
     public boolean isRequested() {
         return status == ParticipantStatus.REQUESTED;
+    }
+
+    public boolean isRemoved() {
+        return status == ParticipantStatus.REMOVED;
     }
 
     public boolean isOrganizer() {
