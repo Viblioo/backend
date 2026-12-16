@@ -20,12 +20,17 @@ public class UserPersistenceMapper {
         entity.setLastName(user.getLastName());
         entity.setBirthDate(user.getBirthDate());
         entity.setStatus(user.getStatus());
+        entity.setBio(user.getBio());
+        entity.setAvatarKey(user.getAvatarKey());
+        entity.setPrivate(user.isPrivate());
+        entity.setUsernameChangedAt(user.getUsernameChangedAt());
         return entity;
     }
 
     public User toDomain(UserEntity entity) {
         return new User(entity.getId(), entity.getUsername(), entity.getEmail(), entity.getPasswordHash(),
                 entity.getFirstName(), entity.getLastName(), entity.getBirthDate(), entity.getStatus(),
-                entity.getCreatedAt());
+                entity.getCreatedAt(), entity.getBio(), entity.getAvatarKey(), entity.isPrivate(),
+                entity.getUsernameChangedAt());
     }
 }

@@ -13,6 +13,7 @@ import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.hibernate.exception.ConstraintViolationException;
+import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
 
@@ -84,6 +85,33 @@ public class UserPersistenceAdapter implements UserRepositoryPort {
     @Override
     public boolean isPrivate(UUID userId) {
         return jpaRepository.findIsPrivateById(userId).orElse(false);
+    }
+
+    @Override
+    public void updateProfile(UUID userId, String firstName, @Nullable
+    String lastName, @Nullable
+    String bio) {
+        jpaRepository.updateProfile(userId, firstName, lastName, bio);
+    }
+
+    @Override
+    public void updateUsername(UUID userId, String username, Instant changedAt) {
+        try {
+            jpaRepository.updateUsername(userId, username, changedAt);
+        } catch (DataIntegrityViolationException ex) {
+            throw translate(ex);
+        }
+    }
+
+    @Override
+    public void updateAvatarKey(UUID userId, @Nullable
+    String avatarKey) {
+        jpaRepository.updateAvatarKey(userId, avatarKey);
+    }
+
+    @Override
+    public Optional<User> findByIdForUpdate(UUID id) {
+        return jpaRepository.findByIdForUpdate(id).map(mapper::toDomain);
     }
 
     //transofrm database exceptions (500) to business logic exceptions (409)

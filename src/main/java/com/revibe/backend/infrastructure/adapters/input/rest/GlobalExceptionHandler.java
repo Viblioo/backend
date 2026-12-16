@@ -88,6 +88,21 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return pd;
     }
 
+    @ExceptionHandler(PrivateProfileException.class)
+    public ProblemDetail handlePrivateProfile(PrivateProfileException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
+        pd.setTitle("Cuenta privada");
+        return pd;
+    }
+
+    @ExceptionHandler(UsernameChangeTooSoonException.class)
+    public ProblemDetail handleUsernameChangeTooSoon(UsernameChangeTooSoonException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        pd.setTitle("Username cambiado hace poco");
+        pd.setProperty("nextChangeAt", ex.getNextChangeAt().toString());
+        return pd;
+    }
+
     @ExceptionHandler(InvalidUserDataException.class)
     public ProblemDetail handleInvalidUserData(InvalidUserDataException ex) {
         ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Datos no válidos");

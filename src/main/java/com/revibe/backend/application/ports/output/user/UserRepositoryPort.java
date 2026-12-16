@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 
 public interface UserRepositoryPort {
 
@@ -43,4 +44,21 @@ public interface UserRepositoryPort {
 
     /** true si la cuenta es privada. false también si el usuario no existe. */
     boolean isPrivate(UUID userId);
+
+    /** Nombre, apellidos y bio (null = vacío). */
+    void updateProfile(UUID userId, String firstName, @Nullable
+    String lastName, @Nullable
+    String bio);
+
+    /**
+     * Cambia el username y guarda cuándo. Si ya es de otro lanza UserAlreadyExistsException (USERNAME).
+     */
+    void updateUsername(UUID userId, String username, Instant changedAt);
+
+    /** Cambia la key del avatar (null = sin avatar). */
+    void updateAvatarKey(UUID userId, @Nullable
+    String avatarKey);
+
+    /** El usuario bloqueando su fila hasta el commit: para cambios que leen y luego escriben. */
+    Optional<User> findByIdForUpdate(UUID id);
 }
