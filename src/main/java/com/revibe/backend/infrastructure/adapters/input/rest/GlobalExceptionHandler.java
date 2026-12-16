@@ -401,6 +401,20 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return pd;
     }
 
+    @ExceptionHandler(ReportTargetNotFoundException.class)
+    public ProblemDetail handleReportTargetNotFound(ReportTargetNotFoundException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        pd.setTitle("No encontrado");
+        return pd;
+    }
+
+    @ExceptionHandler(CannotReportOwnContentException.class)
+    public ProblemDetail handleCannotReportOwnContent(CannotReportOwnContentException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+        pd.setTitle("Denuncia no válida");
+        return pd;
+    }
+
     @ExceptionHandler(PostNotFoundException.class)
     public ProblemDetail handlePostNotFound(PostNotFoundException ex) {
         ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
