@@ -1,5 +1,6 @@
 package com.revibe.backend.application.service.social;
 
+import com.revibe.backend.application.event.NotificationRequest;
 import com.revibe.backend.application.ports.input.social.CancelFollowRequestCommand;
 import com.revibe.backend.application.ports.input.social.FollowRequestUseCase;
 import com.revibe.backend.application.ports.input.social.RespondFollowRequestCommand;
@@ -7,12 +8,14 @@ import com.revibe.backend.application.ports.output.social.FollowRequestRepositor
 import com.revibe.backend.application.ports.output.social.SocialLockPort;
 import com.revibe.backend.domain.exception.SocialRelationNotFoundException;
 import com.revibe.backend.domain.model.FollowRequest;
+import com.revibe.backend.domain.model.NotificationType;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,6 +30,7 @@ public class FollowRequestService implements FollowRequestUseCase {
     private final FollowRequestRepositoryPort requestRepository;
     private final FollowGraph followGraph;
     private final SocialLockPort lock;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
     @Override
@@ -80,6 +84,8 @@ public class FollowRequestService implements FollowRequestUseCase {
         request.accept(Instant.now(clock));
         FollowRequest saved = requestRepository.save(request);
         followGraph.startFollowing(saved.getSenderId(), saved.getReceiverId());
+        events.publishEvent(NotificationRequest.fromUser(NotificationType.FOLLOW_ACCEPTED, saved.getSenderId(),
+                saved.getReceiverId()));
         return saved;
     }
 

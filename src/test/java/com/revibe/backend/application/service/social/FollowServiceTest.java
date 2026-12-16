@@ -8,6 +8,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.revibe.backend.application.event.NotificationRequest;
 import com.revibe.backend.application.ports.input.social.FollowOutcome;
 import com.revibe.backend.application.ports.input.social.FollowStats;
 import com.revibe.backend.application.ports.input.social.SocialTargetCommand;
@@ -20,6 +21,7 @@ import com.revibe.backend.domain.exception.SocialRelationNotFoundException;
 import com.revibe.backend.domain.exception.UserNotFoundException;
 import com.revibe.backend.domain.model.FollowRequest;
 import com.revibe.backend.domain.model.FollowRequestStatus;
+import com.revibe.backend.domain.model.NotificationType;
 import com.revibe.backend.domain.model.OutboxEventType;
 import com.revibe.backend.domain.model.User;
 import com.revibe.backend.domain.model.UserStatus;
@@ -35,6 +37,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 @ExtendWith(MockitoExtension.class)
 class FollowServiceTest {
@@ -48,11 +51,14 @@ class FollowServiceTest {
     UserRepositoryPort users;
     @Mock
     SocialGraphPort socialGraph;
+    @Mock
+    ApplicationEventPublisher events;
 
     InMemorySocial social;
     FollowService service;
     final UUID me = UUID.randomUUID();
     final UUID other = UUID.randomUUID();
+    final UUID requestId = UUID.randomUUID();
 
     static User user(UUID id, UserStatus status) {
         return new User(id, "u", "u@example.com", "h", "U", null, LocalDate.of(2000, 1, 1), status, NOW);
@@ -66,7 +72,11 @@ class FollowServiceTest {
     void setUp() {
         social = new InMemorySocial();
         service = new FollowService(social.followRepository, requests, users, social.followGraph,
-                new SocialTargets(users, socialGraph), social.lock, CLOCK);
+                new SocialTargets(users, socialGraph), social.lock, events, CLOCK);
+        lenient().when(requests.save(any())).thenAnswer(inv -> {
+            FollowRequest request = inv.getArgument(0);
+            return pending(requestId, request.getSenderId(), request.getReceiverId());
+        });
         lenient().when(users.findById(any()))
                 .thenAnswer(inv -> Optional.of(user(inv.getArgument(0),
                         UserStatus.ACTIVE)));
@@ -86,6 +96,7 @@ class FollowServiceTest {
         assertThat(social.outboxTypes()).containsExactly(OutboxEventType.FOLLOW_ADDED);
         assertThat(social.outboxEvents.getFirst().getPayload())
                 .isEqualTo("{\"followerId\":\"%s\",\"followedId\":\"%s\"}".formatted(me, other));
+        verify(events).publishEvent(NotificationRequest.fromUser(NotificationType.FOLLOW, other, me));
     }
 
     @Test
@@ -113,6 +124,8 @@ class FollowServiceTest {
         assertThat(social.followRepository.exists(me, other)).isFalse();
         // Hasta que la acepte no le sigue, tampoco en el grafo
         assertThat(social.outboxEvents).isEmpty();
+        verify(events).publishEvent(NotificationRequest.fromUser(NotificationType.FOLLOW_REQUEST, other, me)
+                .with(NotificationRequest.DATA_REQUEST_ID, requestId.toString()));
     }
 
     @Test
