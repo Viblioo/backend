@@ -7,8 +7,10 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.revibe.backend.application.event.NotificationRequest;
 import com.revibe.backend.application.ports.input.event.InviteParticipantCommand;
 import com.revibe.backend.application.ports.input.event.InviteSkipReason;
 import com.revibe.backend.application.ports.input.event.SkippedInvite;
@@ -24,6 +26,8 @@ import com.revibe.backend.domain.model.Event;
 import com.revibe.backend.domain.model.EventParticipant;
 import com.revibe.backend.domain.model.EventStatus;
 import com.revibe.backend.domain.model.EventVisibility;
+import com.revibe.backend.domain.model.NotificationEntityType;
+import com.revibe.backend.domain.model.NotificationType;
 import com.revibe.backend.domain.model.ParticipantRole;
 import com.revibe.backend.domain.model.ParticipantStatus;
 import java.time.Clock;
@@ -40,6 +44,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 @ExtendWith(MockitoExtension.class)
 class InviteParticipantServiceTest {
@@ -58,13 +63,15 @@ class InviteParticipantServiceTest {
     private UserQueryPort userQuery;
     @Mock
     private SocialGraphPort socialGraph;
+    @Mock
+    private ApplicationEventPublisher events;
 
     private InviteParticipantService service;
 
     @BeforeEach
     void setUp() {
         service = new InviteParticipantService(eventRepository, participantRepository, userQuery, socialGraph,
-                Clock.fixed(NOW, ZoneOffset.UTC));
+                events, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     @Test
@@ -82,6 +89,9 @@ class InviteParticipantServiceTest {
         verify(participantRepository).save(saved.capture());
         assertThat(saved.getValue().getStatus()).isEqualTo(ParticipantStatus.INVITED);
         assertThat(saved.getValue().getInvitedBy()).isEqualTo(ownerId);
+        verify(events).publishEvent(NotificationRequest
+                .of(NotificationType.EVENT_INVITE, friendId, ownerId, NotificationEntityType.EVENT, eventId)
+                .with(NotificationRequest.DATA_EVENT_TITLE, "Rooftop"));
     }
 
     @Test
@@ -136,6 +146,7 @@ class InviteParticipantServiceTest {
                 new SkippedInvite(stranger, InviteSkipReason.NOT_FRIEND),
                 new SkippedInvite(alreadyIn, InviteSkipReason.ALREADY_PARTICIPANT),
                 new SkippedInvite(alreadyInvited, InviteSkipReason.ALREADY_INVITED));
+        verifyNoInteractions(events);
         verify(participantRepository, never()).save(any());
     }
 

@@ -1,5 +1,6 @@
 package com.revibe.backend.application.service.social;
 
+import com.revibe.backend.application.event.NotificationRequest;
 import com.revibe.backend.application.ports.input.social.FollowOutcome;
 import com.revibe.backend.application.ports.input.social.FollowStats;
 import com.revibe.backend.application.ports.input.social.FollowUseCase;
@@ -11,11 +12,13 @@ import com.revibe.backend.application.ports.output.user.UserRepositoryPort;
 import com.revibe.backend.domain.exception.SocialRelationConflictException;
 import com.revibe.backend.domain.exception.SocialRelationNotFoundException;
 import com.revibe.backend.domain.model.FollowRequest;
+import com.revibe.backend.domain.model.NotificationType;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,6 +33,7 @@ public class FollowService implements FollowUseCase {
     private final FollowGraph followGraph;
     private final SocialTargets targets;
     private final SocialLockPort lock;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
     @Override
@@ -50,7 +54,9 @@ public class FollowService implements FollowUseCase {
             if (pending.isPresent()) {
                 throw SocialRelationConflictException.requestAlreadySent();
             }
-            requestRepository.save(FollowRequest.pending(userId, targetId));
+            FollowRequest request = requestRepository.save(FollowRequest.pending(userId, targetId));
+            events.publishEvent(NotificationRequest.fromUser(NotificationType.FOLLOW_REQUEST, targetId, userId)
+                    .with(NotificationRequest.DATA_REQUEST_ID, request.getId().toString()));
             return FollowOutcome.REQUESTED;
         }
 
@@ -61,6 +67,7 @@ public class FollowService implements FollowUseCase {
             requestRepository.save(request);
         });
         followGraph.startFollowing(userId, targetId);
+        events.publishEvent(NotificationRequest.fromUser(NotificationType.FOLLOW, targetId, userId));
         return FollowOutcome.FOLLOWING;
     }
 

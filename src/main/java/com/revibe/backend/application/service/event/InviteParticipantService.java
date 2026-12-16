@@ -1,5 +1,6 @@
 package com.revibe.backend.application.service.event;
 
+import com.revibe.backend.application.event.NotificationRequest;
 import com.revibe.backend.application.ports.input.event.InviteParticipantCommand;
 import com.revibe.backend.application.ports.input.event.InviteParticipantResult;
 import com.revibe.backend.application.ports.input.event.InviteParticipantUseCase;
@@ -18,6 +19,8 @@ import com.revibe.backend.domain.model.Event;
 import com.revibe.backend.domain.model.EventParticipant;
 import com.revibe.backend.domain.model.EventStatus;
 import com.revibe.backend.domain.model.EventVisibility;
+import com.revibe.backend.domain.model.NotificationEntityType;
+import com.revibe.backend.domain.model.NotificationType;
 import com.revibe.backend.domain.model.ParticipantStatus;
 import java.time.Clock;
 import java.time.Instant;
@@ -28,6 +31,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,6 +49,7 @@ public class InviteParticipantService implements InviteParticipantUseCase {
     private final EventParticipantRepositoryPort participantRepository;
     private final UserQueryPort userQuery;
     private final SocialGraphPort socialGraph;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
     @Override
@@ -87,6 +92,9 @@ public class InviteParticipantService implements InviteParticipantUseCase {
             }
             participantRepository.save(participant);
             invited.add(userId);
+            events.publishEvent(NotificationRequest
+                    .of(NotificationType.EVENT_INVITE, userId, inviterId, NotificationEntityType.EVENT, event.getId())
+                    .with(NotificationRequest.DATA_EVENT_TITLE, event.getTitle()));
         }
 
         return new InviteParticipantResult(invited, skipped);

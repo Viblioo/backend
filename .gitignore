@@ -32,6 +32,10 @@ build/
 ### VS Code ###
 .vscode/
 
+### Firebase (clave de la cuenta de servicio) ###
+*firebase-adminsdk*.json
+firebase-credentials*.json
+
 ### Environmental variables ###
 
 .env

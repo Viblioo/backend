@@ -7,8 +7,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.revibe.backend.application.event.NotificationRequest;
 import com.revibe.backend.application.ports.input.social.CancelFollowRequestCommand;
 import com.revibe.backend.application.ports.input.social.RespondFollowRequestCommand;
 import com.revibe.backend.application.ports.output.social.FollowRequestRepositoryPort;
@@ -17,6 +19,7 @@ import com.revibe.backend.domain.exception.SocialRelationNotFoundException;
 import com.revibe.backend.domain.model.Follow;
 import com.revibe.backend.domain.model.FollowRequest;
 import com.revibe.backend.domain.model.FollowRequestStatus;
+import com.revibe.backend.domain.model.NotificationType;
 import com.revibe.backend.domain.model.OutboxEventType;
 import java.util.List;
 import java.util.Optional;
@@ -26,12 +29,15 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 @ExtendWith(MockitoExtension.class)
 class FollowRequestServiceTest {
 
     @Mock
     FollowRequestRepositoryPort requests;
+    @Mock
+    ApplicationEventPublisher events;
 
     InMemorySocial social;
     FollowRequestService service;
@@ -42,7 +48,7 @@ class FollowRequestServiceTest {
     @BeforeEach
     void setUp() {
         social = new InMemorySocial();
-        service = new FollowRequestService(requests, social.followGraph, social.lock, CLOCK);
+        service = new FollowRequestService(requests, social.followGraph, social.lock, events, CLOCK);
         lenient().when(requests.save(any())).thenAnswer(inv -> inv.getArgument(0));
     }
 
@@ -62,6 +68,7 @@ class FollowRequestServiceTest {
         assertThat(social.areFriends(me, other)).isFalse();
         // Al aceptar es cuando pasa a seguirle también en el grafo
         assertThat(social.outboxTypes()).containsExactly(OutboxEventType.FOLLOW_ADDED);
+        verify(events).publishEvent(NotificationRequest.fromUser(NotificationType.FOLLOW_ACCEPTED, other, me));
     }
 
     @Test
