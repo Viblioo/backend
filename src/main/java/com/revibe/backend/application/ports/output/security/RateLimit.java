@@ -30,7 +30,10 @@ public enum RateLimit {
     EMAIL_REQUESTS_PER_IP(10, Duration.ofHours(1)),
 
     /** Peticiones que envían un email a una misma dirección: que no se pueda usar para hacer spam a alguien. */
-    EMAIL_REQUESTS_PER_ADDRESS(3, Duration.ofHours(1));
+    EMAIL_REQUESTS_PER_ADDRESS(3, Duration.ofHours(1)),
+
+    /** Denuncias de un usuario: que no se pueda inundar la cola de revisión. */
+    REPORTS_PER_USER(20, Duration.ofHours(1));
 
     private final int maxAttempts;
     private final Duration window;
