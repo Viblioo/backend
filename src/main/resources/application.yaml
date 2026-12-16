@@ -75,6 +75,9 @@ revibe:
     path-style: true
     upload-url-ttl: 15m # menor que revibe.album.pending-ttl-minutes
     download-url-ttl: 1h
+  push:
+    # JSON de la cuenta de servicio de Firebase. Sin él, los push solo se escriben en el log
+    firebase-credentials-file: ${FIREBASE_CREDENTIALS_FILE:}
   two-factor:
     # Clave AES-256 (32 bytes en Base64) con la que se cifran los secretos TOTP en user_2fa.
     # Generar con: openssl rand -base64 32. Si se pierde, los usuarios con 2FA no podrán entrar.
