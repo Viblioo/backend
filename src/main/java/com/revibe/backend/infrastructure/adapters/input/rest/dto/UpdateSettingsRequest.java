@@ -13,6 +13,6 @@ public record UpdateSettingsRequest(
         @Schema(description = "Código de idioma: 'es', 'en', 'en-GB'...", example = "en") @Pattern(regexp = "[a-z]{2}(-[A-Z]{2})?", message = "Código de idioma no válido (p. ej. es, en, en-GB)")
         String language,
 
-        @Schema(description = "Solo cambian los tipos que vengan; el resto se quedan como estaban", example = "{\"expenses\": false}") @Size(max = 50)
+        @Schema(description = "Qué push se reciben. Claves: chat y los tipos de GET /notifications (follow, event_invite, photo_like...). Un tipo que no aparece está activado; desactivado no manda push, pero sí sale en la actividad. Solo cambian los tipos que vengan; el resto se quedan como estaban", example = "{\"photo_like\": false}") @Size(max = 50)
         Map<@NotBlank @Size(max = 40) String, @NotNull Boolean> notificationPrefs) {
 }

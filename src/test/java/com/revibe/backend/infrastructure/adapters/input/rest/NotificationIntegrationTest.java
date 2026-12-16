@@ -146,6 +146,42 @@ class NotificationIntegrationTest extends IntegrationTest {
     }
 
     @Test
+    void tappingOneMarksOnlyThatOneAsRead() throws Exception {
+        var ana = user("ana", false);
+        var luis = user("luis", false);
+        var eva = user("eva", false);
+        UUID photo = UUID.randomUUID();
+        UUID other = UUID.randomUUID();
+        like(ana, luis, other);
+        awaitActors(ana, other, 1);
+        like(ana, luis, photo);
+        awaitActors(ana, photo, 1);
+        like(ana, eva, photo);
+        awaitActors(ana, photo, 2);
+        UUID id = jdbc.queryForObject("SELECT id FROM notification WHERE to_user_id = ? AND entity_id = ?", UUID.class,
+                ana.id(), photo);
+
+        // La de otro da 404, igual que una que no existe, y sigue sin leer
+        call(luis, post("/api/v1/notifications/{id}/read", id)).andExpect(status().isNotFound());
+        call(ana, post("/api/v1/notifications/{id}/read", UUID.randomUUID())).andExpect(status().isNotFound());
+        call(ana, get("/api/v1/notifications/unread-count")).andExpect(jsonPath("$.count").value(2));
+
+        // El grupo entero se lee de una vez; la otra no cambia
+        call(ana, post("/api/v1/notifications/{id}/read", id)).andExpect(status().isNoContent());
+        call(ana, get("/api/v1/notifications"))
+                .andExpect(jsonPath("$.items[0].id").value(id.toString()))
+                .andExpect(jsonPath("$.items[0].read").value(true))
+                .andExpect(jsonPath("$.items[1].read").value(false));
+        call(ana, get("/api/v1/notifications/unread-count")).andExpect(jsonPath("$.count").value(1));
+
+        // Repetirlo no cambia la fecha de lectura
+        String readAt = "SELECT read_at::text FROM notification WHERE id = ?";
+        String before = jdbc.queryForObject(readAt, String.class, id);
+        call(ana, post("/api/v1/notifications/{id}/read", id)).andExpect(status().isNoContent());
+        assertThat(jdbc.queryForObject(readAt, String.class, id)).isEqualTo(before);
+    }
+
+    @Test
     void simultaneousOnesEndUpInTheSameRow() {
         var ana = user("ana", false);
         UUID photo = UUID.randomUUID();
