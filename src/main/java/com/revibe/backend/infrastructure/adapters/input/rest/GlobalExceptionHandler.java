@@ -367,4 +367,36 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         pd.setTitle("Foto rechazada");
         return pd;
     }
+
+    // ----- Publicaciones -----
+
+    @ExceptionHandler(InvalidPostDataException.class)
+    public ProblemDetail handleInvalidPostData(InvalidPostDataException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,
+                "Datos de la publicación no válidos");
+        pd.setTitle("Validación fallida");
+        pd.setProperty("errors", Map.of(ex.getField(), ex.getMessage()));
+        return pd;
+    }
+
+    @ExceptionHandler(PostNotFoundException.class)
+    public ProblemDetail handlePostNotFound(PostNotFoundException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        pd.setTitle("Publicación no encontrada");
+        return pd;
+    }
+
+    @ExceptionHandler(NotPostAuthorException.class)
+    public ProblemDetail handleNotPostAuthor(NotPostAuthorException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
+        pd.setTitle("Sin permiso");
+        return pd;
+    }
+
+    @ExceptionHandler(AlbumNotRevealedException.class)
+    public ProblemDetail handleAlbumNotRevealed(AlbumNotRevealedException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        pd.setTitle("Álbum sin revelar");
+        return pd;
+    }
 }
