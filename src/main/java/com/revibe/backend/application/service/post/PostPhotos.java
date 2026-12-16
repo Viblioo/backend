@@ -5,7 +5,10 @@ import com.revibe.backend.application.ports.input.post.PostView;
 import com.revibe.backend.application.ports.input.user.UserCardView;
 import com.revibe.backend.application.ports.output.album.AlbumRepositoryPort;
 import com.revibe.backend.application.ports.output.album.PhotoRepositoryPort;
+import com.revibe.backend.application.ports.output.post.PostLikePort;
+import com.revibe.backend.application.ports.output.post.PostStats;
 import com.revibe.backend.application.ports.output.storage.FileStoragePort;
+import com.revibe.backend.application.ports.output.user.PublicUser;
 import com.revibe.backend.application.ports.output.user.UserQueryPort;
 import com.revibe.backend.domain.exception.InvalidPostDataException;
 import com.revibe.backend.domain.exception.UserNotFoundException;
@@ -21,7 +24,10 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-/** Lo que comparten crear y editar: comprobar que las fotos son del álbum del plan y montar la respuesta. */
+/**
+ * Lo que comparten los casos de uso de publicaciones: comprobar que las fotos son del álbum del plan y montar la
+ * respuesta (fotos, autor, likes y comentarios).
+ */
 @Component
 @RequiredArgsConstructor
 public class PostPhotos {
@@ -30,6 +36,7 @@ public class PostPhotos {
     private final PhotoRepositoryPort photoRepository;
     private final UserQueryPort userQuery;
     private final FileStoragePort fileStorage;
+    private final PostLikePort postLikes;
 
     /**
      * Todas las fotos existen, están en el álbum de {@code eventId} y siguen visibles (no borradas). Así una
@@ -59,14 +66,44 @@ public class PostPhotos {
     }
 
     /**
-     * Las fotos de la publicación que siguen en el álbum, en su orden. Si se borró la portada, la primera que quede.
+     * La publicación tal como la ve {@code viewerId}: las fotos que siguen en el álbum, en su orden (si se borró la
+     * portada, la primera que quede), y sus likes y comentarios.
      */
-    public PostView toView(Post post) {
-        return toView(post, photoRepository.findAllByIds(post.getPhotoIds()));
+    public PostView toView(Post post, UUID viewerId) {
+        return toView(post, photoRepository.findAllByIds(post.getPhotoIds()), viewerId);
     }
 
-    public PostView toView(Post post, List<Photo> loaded) {
-        Map<UUID, Photo> byId = loaded.stream().collect(Collectors.toMap(Photo::getId, Function.identity()));
+    public PostView toView(Post post, List<Photo> loaded, UUID viewerId) {
+        var author = userQuery.findActive(post.getAuthorId()).orElseThrow(UserNotFoundException::new);
+        PostStats stats = postLikes.findStats(List.of(post.getId()), viewerId)
+                .getOrDefault(post.getId(), PostStats.NONE);
+        return toView(post, byId(loaded), toCard(author), stats);
+    }
+
+    /**
+     * Varias publicaciones con una consulta para todas sus fotos, otra para sus autores y otra para sus likes y
+     * comentarios, en el mismo orden. Se quedan fuera las de autores que ya no están ACTIVE.
+     */
+    public List<PostView> toViews(List<Post> posts, UUID viewerId) {
+        Set<UUID> photoIds = posts.stream().flatMap(post -> post.getPhotoIds().stream()).collect(Collectors.toSet());
+        Map<UUID, Photo> photos = byId(photoRepository.findAllByIds(photoIds));
+        Set<UUID> authorIds = posts.stream().map(Post::getAuthorId).collect(Collectors.toSet());
+        Map<UUID, UserCardView> authors = userQuery.findActiveByIds(authorIds)
+                .stream()
+                .collect(Collectors.toMap(PublicUser::id, this::toCard));
+        Map<UUID, PostStats> stats = postLikes.findStats(posts.stream().map(Post::getId).toList(), viewerId);
+        return posts.stream()
+                .filter(post -> authors.containsKey(post.getAuthorId()))
+                .map(post -> toView(post, photos, authors.get(post.getAuthorId()),
+                        stats.getOrDefault(post.getId(), PostStats.NONE)))
+                .toList();
+    }
+
+    UserCardView toCard(PublicUser user) {
+        return new UserCardView(user, fileStorage.getUrl(user.avatarKey()));
+    }
+
+    private PostView toView(Post post, Map<UUID, Photo> byId, UserCardView author, PostStats stats) {
         List<PostPhotoView> photos = post.getPhotoIds()
                 .stream()
                 .map(byId::get)
@@ -77,11 +114,13 @@ public class PostPhotos {
                 .filter(photo -> photo.id().equals(post.getCoverPhotoId()))
                 .findFirst()
                 .orElse(photos.isEmpty() ? null : photos.getFirst());
+        return new PostView(post.getId(), author, post.getEventId(), post.getTitle(), post.getPlaceName(),
+                post.getLat(), post.getLon(), cover, photos, stats.likeCount(), stats.commentCount(),
+                stats.likedByMe(), post.getCreatedAt(), post.getUpdatedAt());
+    }
 
-        var author = userQuery.findActive(post.getAuthorId()).orElseThrow(UserNotFoundException::new);
-        var authorCard = new UserCardView(author, fileStorage.getUrl(author.avatarKey()));
-        return new PostView(post.getId(), authorCard, post.getEventId(), post.getTitle(), post.getPlaceName(),
-                post.getLat(), post.getLon(), cover, photos, post.getCreatedAt(), post.getUpdatedAt());
+    private static Map<UUID, Photo> byId(List<Photo> photos) {
+        return photos.stream().collect(Collectors.toMap(Photo::getId, Function.identity()));
     }
 
     private PostPhotoView toPhotoView(Photo photo) {

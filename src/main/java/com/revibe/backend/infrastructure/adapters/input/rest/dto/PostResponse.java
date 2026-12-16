@@ -20,13 +20,19 @@ public record PostResponse(
         PostPhotoResponse cover,
         @Schema(description = "En el orden que eligió el autor. Las fotos borradas del álbum ya no salen")
         List<PostPhotoResponse> photos,
+        long likeCount,
+        long commentCount,
+        @Schema(description = "Si le has dado like")
+        boolean likedByMe,
         Instant createdAt,
+        @Schema(description = "Última edición. No cambia con likes ni comentarios")
         Instant updatedAt) {
 
     public static PostResponse from(PostView view) {
         return new PostResponse(view.id(), UserCardResponse.from(view.author()), view.eventId(), view.title(),
                 view.placeName(), view.lat(), view.lon(), PostPhotoResponse.from(view.cover()),
-                view.photos().stream().map(PostPhotoResponse::from).toList(), view.createdAt(), view.updatedAt());
+                view.photos().stream().map(PostPhotoResponse::from).toList(), view.likeCount(), view.commentCount(),
+                view.likedByMe(), view.createdAt(), view.updatedAt());
     }
 
     @Override

@@ -4,6 +4,8 @@ import static com.revibe.backend.infrastructure.adapters.output.persistence.post
 
 import com.revibe.backend.application.ports.output.post.PostRepositoryPort;
 import com.revibe.backend.domain.model.Post;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -93,22 +95,31 @@ public class PostPersistenceAdapter implements PostRepositoryPort {
     private Optional<Post> find(UUID postId, String lock) {
         return jdbc.sql("SELECT " + COLUMNS + " FROM post WHERE id = :id" + lock)
                 .param("id", postId)
-                .query((rs, rowNum) -> new Post(
-                        rs.getObject("id", UUID.class),
-                        rs.getObject("author_id", UUID.class),
-                        rs.getObject("event_id", UUID.class),
-                        rs.getString("title"),
-                        rs.getString("place_name"),
-                        rs.getBigDecimal("lat"),
-                        rs.getBigDecimal("lon"),
-                        List.of(),
-                        rs.getObject("cover_photo_id", UUID.class),
-                        instant(rs, "created_at"),
-                        instant(rs, "updated_at")))
+                .query(PostPersistenceAdapter::mapWithoutPhotos)
                 .optional()
-                .map(post -> new Post(post.getId(), post.getAuthorId(), post.getEventId(), post.getTitle(),
-                        post.getPlaceName(), post.getLat(), post.getLon(), findPhotoIds(postId),
-                        post.getCoverPhotoId(), post.getCreatedAt(), post.getUpdatedAt()));
+                .map(post -> withPhotoIds(post, findPhotoIds(postId)));
+    }
+
+    /** Una fila de post, aún sin sus fotos (están en post_photo): se añaden con {@link #withPhotoIds}. */
+    static Post mapWithoutPhotos(ResultSet rs, int rowNum) throws SQLException {
+        return new Post(
+                rs.getObject("id", UUID.class),
+                rs.getObject("author_id", UUID.class),
+                rs.getObject("event_id", UUID.class),
+                rs.getString("title"),
+                rs.getString("place_name"),
+                rs.getBigDecimal("lat"),
+                rs.getBigDecimal("lon"),
+                List.of(),
+                rs.getObject("cover_photo_id", UUID.class),
+                instant(rs, "created_at"),
+                instant(rs, "updated_at"));
+    }
+
+    static Post withPhotoIds(Post post, List<UUID> photoIds) {
+        return new Post(post.getId(), post.getAuthorId(), post.getEventId(), post.getTitle(), post.getPlaceName(),
+                post.getLat(), post.getLon(), photoIds, post.getCoverPhotoId(), post.getCreatedAt(),
+                post.getUpdatedAt());
     }
 
     private List<UUID> findPhotoIds(UUID postId) {

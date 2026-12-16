@@ -12,6 +12,7 @@ import com.revibe.backend.application.ports.input.post.CreatePostCommand;
 import com.revibe.backend.application.ports.input.post.PostView;
 import com.revibe.backend.application.ports.output.album.AlbumRepositoryPort;
 import com.revibe.backend.application.ports.output.album.PhotoRepositoryPort;
+import com.revibe.backend.application.ports.output.post.PostLikePort;
 import com.revibe.backend.application.ports.output.post.PostRepositoryPort;
 import com.revibe.backend.application.ports.output.storage.FileStoragePort;
 import com.revibe.backend.application.ports.output.user.PublicUser;
@@ -67,6 +68,8 @@ class CreatePostServiceTest {
     private FileStoragePort fileStorage;
     @Mock
     private PostRepositoryPort postRepository;
+    @Mock
+    private PostLikePort postLikes;
 
     private Clock clock = Clock.fixed(ENDS.plusSeconds(60), ZoneOffset.UTC);
 
@@ -131,8 +134,9 @@ class CreatePostServiceTest {
     }
 
     private CreatePostService service() {
-        return new CreatePostService(access, new PostPhotos(albumRepository, photoRepository, userQuery, fileStorage),
-                postRepository, clock);
+        return new CreatePostService(access,
+                new PostPhotos(albumRepository, photoRepository, userQuery, fileStorage, postLikes), postRepository,
+                clock);
     }
 
     private CreatePostCommand command(List<UUID> photoIds, UUID cover) {
