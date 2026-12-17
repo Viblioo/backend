@@ -415,6 +415,27 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return pd;
     }
 
+    @ExceptionHandler(NotModeratorException.class)
+    public ProblemDetail handleNotModerator(NotModeratorException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
+        pd.setTitle("Sin permiso");
+        return pd;
+    }
+
+    @ExceptionHandler(ReportNotFoundException.class)
+    public ProblemDetail handleReportNotFound(ReportNotFoundException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        pd.setTitle("Denuncia no encontrada");
+        return pd;
+    }
+
+    @ExceptionHandler(ReportAlreadyResolvedException.class)
+    public ProblemDetail handleReportAlreadyResolved(ReportAlreadyResolvedException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        pd.setTitle("Denuncia ya resuelta");
+        return pd;
+    }
+
     @ExceptionHandler(PostNotFoundException.class)
     public ProblemDetail handlePostNotFound(PostNotFoundException ex) {
         ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());

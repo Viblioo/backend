@@ -1,13 +1,29 @@
 package com.revibe.backend.infrastructure.adapters.output.persistence.postgres;
 
+import static com.revibe.backend.infrastructure.adapters.output.persistence.postgres.ExpensePersistenceAdapter.instant;
+import static com.revibe.backend.infrastructure.adapters.output.persistence.postgres.ExpensePersistenceAdapter.timestamp;
+
 import com.revibe.backend.application.ports.input.moderation.ReportCommand;
 import com.revibe.backend.application.ports.input.moderation.ReportResult;
+import com.revibe.backend.application.ports.output.moderation.ReportCursor;
+import com.revibe.backend.application.ports.output.moderation.ReportEntry;
 import com.revibe.backend.application.ports.output.moderation.ReportRepositoryPort;
+import com.revibe.backend.application.ports.output.moderation.ReportedTarget;
+import com.revibe.backend.domain.model.ReportReason;
+import com.revibe.backend.domain.model.ReportStatus;
+import com.revibe.backend.domain.model.ReportTargetType;
+import java.sql.Array;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -27,6 +43,47 @@ public class ReportPersistenceAdapter implements ReportRepositoryPort {
             RETURNING id, created_at, (xmax = 0) AS created
             """;
 
+    /**
+     * Cada denuncia con lo denunciado, en una consulta: solo casa el LEFT JOIN de su tipo. Sin autor (author_id null) es
+     * que ya no existe. Una foto del álbum no se enseña hasta que termina el plan, como a todo el mundo.
+     */
+    private static final String PAGE = """
+            SELECT r.id, r.target_type, r.target_id, r.reason, r.details, r.status, r.created_at, r.reviewed_at,
+                   r.review_note, r.reporter_id, reporter.username AS reporter_username,
+                   author.id AS author_id, author.username AS author_username,
+                   CASE r.target_type
+                        WHEN 'user' THEN u.bio
+                        WHEN 'event' THEN concat_ws(E'\\n', e.title, e.description)
+                        WHEN 'post' THEN p.title
+                        WHEN 'post_comment' THEN c.body
+                   END AS text,
+                   CASE r.target_type
+                        WHEN 'user' THEN ARRAY[u.avatar_key]
+                        WHEN 'event' THEN ARRAY[e.cover_key]
+                        WHEN 'photo' THEN CASE WHEN pe.ends_at <= now() THEN ARRAY[ph.storage_key] END
+                        WHEN 'post' THEN ARRAY(SELECT x.storage_key
+                                                 FROM post_photo pp
+                                                 JOIN photo x ON x.id = pp.photo_id AND x.status = 'ready'
+                                                WHERE pp.post_id = p.id
+                                                ORDER BY pp.position)
+                   END AS photo_keys,
+                   (ph.id IS NOT NULL AND pe.ends_at > now()) AS photos_hidden
+              FROM report r
+              JOIN users reporter ON reporter.id = r.reporter_id
+              LEFT JOIN users u ON r.target_type = 'user' AND u.id = r.target_id
+              LEFT JOIN event e ON r.target_type = 'event' AND e.id = r.target_id
+              LEFT JOIN photo ph ON r.target_type = 'photo' AND ph.id = r.target_id AND ph.status = 'ready'
+              LEFT JOIN album a ON a.id = ph.album_id
+              LEFT JOIN event pe ON pe.id = a.event_id
+              LEFT JOIN post p ON r.target_type = 'post' AND p.id = r.target_id
+              LEFT JOIN post_comment c ON r.target_type = 'post_comment' AND c.id = r.target_id
+              LEFT JOIN users author
+                     ON author.id = COALESCE(u.id, e.owner_id, ph.uploader_id, p.author_id, c.author_id)
+             WHERE r.status = :status
+            """;
+
+    private static final String ORDER = " ORDER BY r.created_at, r.id LIMIT :limit";
+
     private final JdbcClient jdbc;
 
     @Override
@@ -37,9 +94,86 @@ public class ReportPersistenceAdapter implements ReportRepositoryPort {
                 .param("targetId", report.targetId())
                 .param("reason", report.reason().key())
                 .param("details", report.details())
-                .param("now", OffsetDateTime.ofInstant(now, ZoneOffset.UTC))
+                .param("now", timestamp(now))
                 .query((rs, rowNum) -> new ReportResult(rs.getObject("id", UUID.class),
                         rs.getTimestamp("created_at").toInstant(), rs.getBoolean("created")))
                 .single();
+    }
+
+    @Override
+    public List<ReportEntry> findPage(ReportStatus status, @Nullable ReportCursor after, int limit) {
+        var query = after == null
+                ? jdbc.sql(PAGE + ORDER)
+                : jdbc.sql(PAGE + " AND (r.created_at, r.id) > (:afterAt, :afterId)" + ORDER)
+                        .param("afterAt", timestamp(after.createdAt()))
+                        .param("afterId", after.id());
+        return query.param("status", status.key())
+                .param("limit", limit)
+                .query(ReportPersistenceAdapter::mapEntry)
+                .list();
+    }
+
+    @Override
+    public Optional<ReportedTarget> findTarget(UUID reportId) {
+        return jdbc.sql("SELECT target_type, target_id FROM report WHERE id = :id")
+                .param("id", reportId)
+                .query((rs, rowNum) -> target(rs))
+                .optional();
+    }
+
+    @Override
+    public List<UUID> lockOpen(ReportedTarget target) {
+        // Siempre en el mismo orden: dos moderadores a la vez no se bloquean entre ellos
+        return jdbc.sql("""
+                SELECT id FROM report
+                 WHERE target_type = :type AND target_id = :targetId AND status = 'open'
+                 ORDER BY id
+                   FOR UPDATE
+                """)
+                .param("type", target.type().key())
+                .param("targetId", target.id())
+                .query(UUID.class)
+                .list();
+    }
+
+    @Override
+    public void close(Collection<UUID> reportIds, ReportStatus status, UUID moderatorId, @Nullable String note,
+            Instant now) {
+        jdbc.sql("""
+                UPDATE report
+                   SET status = :status, reviewed_by = :moderatorId, reviewed_at = :now, review_note = :note
+                 WHERE id IN (:ids)
+                """)
+                .param("status", status.key())
+                .param("moderatorId", moderatorId)
+                .param("now", timestamp(now))
+                .param("note", note)
+                .param("ids", reportIds)
+                .update();
+    }
+
+    private static ReportEntry mapEntry(ResultSet rs, int rowNum) throws SQLException {
+        UUID authorId = rs.getObject("author_id", UUID.class);
+        var content = authorId == null
+                ? null
+                : new ReportEntry.Content(new ReportEntry.Person(authorId, rs.getString("author_username")),
+                        rs.getString("text"), photoKeys(rs.getArray("photo_keys")), rs.getBoolean("photos_hidden"));
+        return new ReportEntry(rs.getObject("id", UUID.class), target(rs),
+                ReportReason.fromKey(rs.getString("reason")), rs.getString("details"),
+                ReportStatus.fromKey(rs.getString("status")),
+                new ReportEntry.Person(rs.getObject("reporter_id", UUID.class), rs.getString("reporter_username")),
+                content, instant(rs, "created_at"), instant(rs, "reviewed_at"), rs.getString("review_note"));
+    }
+
+    private static ReportedTarget target(ResultSet rs) throws SQLException {
+        return new ReportedTarget(ReportTargetType.fromKey(rs.getString("target_type")),
+                rs.getObject("target_id", UUID.class));
+    }
+
+    /** Sin las null: quien no tiene avatar o el plan sin portada. */
+    private static List<String> photoKeys(@Nullable Array keys) throws SQLException {
+        return keys == null
+                ? List.of()
+                : Arrays.stream((String[]) keys.getArray()).filter(Objects::nonNull).toList();
     }
 }
