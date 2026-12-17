@@ -5,7 +5,9 @@ import com.revibe.backend.domain.exception.EventNotJoinableException;
 import com.revibe.backend.domain.exception.NoPendingInvitationException;
 import com.revibe.backend.domain.exception.NotParticipantException;
 import com.revibe.backend.domain.exception.OwnerCannotLeaveException;
+import com.revibe.backend.domain.exception.ParticipantNotFoundException;
 import com.revibe.backend.domain.exception.ParticipantNotRemovableException;
+import com.revibe.backend.domain.exception.RoleChangeNotAllowedException;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.AllArgsConstructor;
@@ -43,7 +45,10 @@ public class EventParticipant {
                 null, null, null, null);
     }
 
-    /** Aceptar una invitación o volver tras irse/rechazar (un expulsado no puede). La PK es (event_id, user_id): se reactiva la misma fila. */
+    /**
+     * Aceptar una invitación o volver tras irse/rechazar (un expulsado no puede). La PK es (event_id, user_id): se
+     * reactiva la misma fila.
+     */
     public void join(Instant now) {
         if (status == ParticipantStatus.ACCEPTED || status == ParticipantStatus.REQUESTED) {
             throw new AlreadyParticipantException();
@@ -91,8 +96,8 @@ public class EventParticipant {
 
     /**
      * Expulsar a un aceptado o cancelar una invitación. Solo un organizador aceptado; nadie quita al owner ni a sí
-     * mismo (para eso está leave); a un admin solo lo quita el owner. El expulsado queda en REMOVED y
-     * pierde el rol de admin; la invitación cancelada, en LEFT.
+     * mismo (para eso está leave); a un admin solo lo quita el owner. El expulsado queda en REMOVED y pierde el rol de
+     * admin; la invitación cancelada, en LEFT.
      */
     public void removeBy(EventParticipant actor, Instant now) {
         if (!actor.isOrganizer() || !actor.isAccepted()) {
@@ -113,6 +118,34 @@ public class EventParticipant {
         this.status = isAccepted() ? ParticipantStatus.REMOVED : ParticipantStatus.LEFT;
         this.role = ParticipantRole.MEMBER;
         this.updatedAt = now;
+    }
+
+    /**
+     * Dar o quitar el rol de admin. Lo da el owner o un admin; lo quita solo el owner. El rol del owner no cambia y
+     * nadie más puede serlo. Devuelve si ha cambiado algo: pedir el rol que ya tiene no es un error.
+     */
+    public boolean changeRoleBy(EventParticipant actor, ParticipantRole newRole, Instant now) {
+        if (newRole == ParticipantRole.OWNER) {
+            throw new IllegalArgumentException("El owner es siempre quien crea el evento");
+        }
+        if (!actor.isOrganizer() || !actor.isAccepted()) {
+            throw RoleChangeNotAllowedException.notOrganizer();
+        }
+        if (newRole == ParticipantRole.MEMBER && actor.getRole() != ParticipantRole.OWNER) {
+            throw RoleChangeNotAllowedException.onlyOwnerDemotes();
+        }
+        if (this.role == ParticipantRole.OWNER) {
+            throw RoleChangeNotAllowedException.owner();
+        }
+        if (!isAccepted()) {
+            throw new ParticipantNotFoundException();
+        }
+        if (this.role == newRole) {
+            return false;
+        }
+        this.role = newRole;
+        this.updatedAt = now;
+        return true;
     }
 
     public boolean isAccepted() {

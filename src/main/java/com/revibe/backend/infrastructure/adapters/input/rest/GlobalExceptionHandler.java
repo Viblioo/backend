@@ -225,6 +225,20 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return pd;
     }
 
+    @ExceptionHandler(ParticipantNotFoundException.class)
+    public ProblemDetail handleParticipantNotFound(ParticipantNotFoundException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        pd.setTitle("No encontrado");
+        return pd;
+    }
+
+    @ExceptionHandler(RoleChangeNotAllowedException.class)
+    public ProblemDetail handleRoleChangeNotAllowed(RoleChangeNotAllowedException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
+        pd.setTitle("No se puede cambiar el rol");
+        return pd;
+    }
+
     @ExceptionHandler(NoPendingInvitationException.class)
     public ProblemDetail handleNoPendingInvitation(NoPendingInvitationException ex) {
         ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
