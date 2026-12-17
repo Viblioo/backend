@@ -2,6 +2,8 @@ package com.revibe.backend.infrastructure.adapters.input.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -15,7 +17,8 @@ import org.springframework.test.web.servlet.ResultActions;
 /** Dar y quitar el rol de admin de un plan, por HTTP contra la BD real. */
 class ParticipantRoleIntegrationTest extends HttpIntegrationTest {
 
-    private static final String PARTICIPANT = "/api/v1/events/{id}/participants/{user}";
+    private static final String EVENT = "/api/v1/events/{id}";
+    private static final String PARTICIPANT = EVENT + "/participants/{user}";
 
     private TestUser owner;
     private TestUser ana;
@@ -90,6 +93,43 @@ class ParticipantRoleIntegrationTest extends HttpIntegrationTest {
         setRole(owner, ana, "owner").andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors.role").exists());
         call(owner, put(PARTICIPANT + "/role", event, ana.id()), "{}").andExpect(status().isBadRequest());
         assertThat(roleOf(ana)).isEqualTo("member");
+    }
+
+    @Test
+    void adminsEditThePlanUntilTheyLoseTheRole() throws Exception {
+        editTitle(ana, event).andExpect(status().isForbidden());
+
+        setRole(owner, ana, "admin").andExpect(status().isNoContent());
+        editTitle(ana, event).andExpect(status().isOk()).andExpect(jsonPath("$.title").value("Nuevo"));
+
+        setRole(owner, ana, "member").andExpect(status().isNoContent());
+        editTitle(ana, event).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void onlyOrganizersEditAPrivatePlan() throws Exception {
+        UUID hidden = event(owner, "private");
+        participant(hidden, ana, "accepted");
+        editTitle(ana, hidden).andExpect(status().isNotFound());
+
+        jdbc.update("UPDATE event_participant SET role = 'admin' WHERE event_id = ? AND user_id = ?", hidden,
+                ana.id());
+        editTitle(ana, hidden).andExpect(status().isOk());
+    }
+
+    @Test
+    void anAdminWhoLeavesComesBackAsAMember() throws Exception {
+        setRole(owner, ana, "admin").andExpect(status().isNoContent());
+
+        call(ana, post(EVENT + "/leave", event)).andExpect(status().isOk());
+        editTitle(ana, event).andExpect(status().isForbidden());
+        call(ana, post(EVENT + "/join", event)).andExpect(status().isOk());
+
+        assertThat(roleOf(ana)).isEqualTo("member");
+    }
+
+    private ResultActions editTitle(TestUser as, UUID eventId) throws Exception {
+        return call(as, patch(EVENT, eventId), "{\"title\":\"Nuevo\"}");
     }
 
     private ResultActions setRole(TestUser as, TestUser target, String role) throws Exception {

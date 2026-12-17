@@ -183,6 +183,17 @@ class EventParticipantTest {
                 .isInstanceOf(ParticipantNotFoundException.class);
     }
 
+    @Test
+    void anAdminWhoLeavesComesBackAsAMember() {
+        var admin = participant(ParticipantRole.ADMIN, ParticipantStatus.ACCEPTED);
+
+        admin.leave(NOW);
+        admin.join(NOW);
+
+        assertThat(admin.getStatus()).isEqualTo(ParticipantStatus.ACCEPTED);
+        assertThat(admin.getRole()).isEqualTo(ParticipantRole.MEMBER);
+    }
+
     private EventParticipant participant(ParticipantRole role, ParticipantStatus status) {
         return new EventParticipant(eventId, UUID.randomUUID(), role, status, null, null, null, NOW, NOW);
     }

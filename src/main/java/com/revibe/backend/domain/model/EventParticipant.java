@@ -60,7 +60,10 @@ public class EventParticipant {
         this.updatedAt = now;
     }
 
-    /** Salir del evento. El owner no puede: antes tendría que cancelarlo o pasar la propiedad. */
+    /**
+     * Salir del evento. El owner no puede: antes tendría que cancelarlo o pasar la propiedad. Un admin pierde el rol:
+     * si vuelve, es como miembro.
+     */
     public void leave(Instant now) {
         if (role == ParticipantRole.OWNER) {
             throw new OwnerCannotLeaveException();
@@ -69,6 +72,7 @@ public class EventParticipant {
             throw new NotParticipantException();
         }
         this.status = ParticipantStatus.LEFT;
+        this.role = ParticipantRole.MEMBER;
         this.updatedAt = now;
     }
 

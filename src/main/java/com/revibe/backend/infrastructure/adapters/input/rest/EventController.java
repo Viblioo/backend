@@ -105,11 +105,11 @@ public class EventController {
         return ResponseEntity.ok(EventDetailResponse.from(result));
     }
 
-    @Operation(summary = "Editar evento", description = "Cambia solo los campos que vienen en el cuerpo. Solo el organizador.")
+    @Operation(summary = "Editar evento", description = "Cambia solo los campos que vienen en el cuerpo. Solo el owner y los admins.")
     @ApiResponse(responseCode = "200", description = "Evento actualizado")
     @ApiResponse(responseCode = "400", description = "Datos del evento no válidos", content = @Content(mediaType = "application/problem+json"))
     @ApiResponse(responseCode = "401", description = "Sin token o token no válido")
-    @ApiResponse(responseCode = "403", description = "No eres el organizador", content = @Content(mediaType = "application/problem+json"))
+    @ApiResponse(responseCode = "403", description = "No eres el owner ni un admin", content = @Content(mediaType = "application/problem+json"))
     @ApiResponse(responseCode = "404", description = "El evento no existe o no puedes verlo", content = @Content(mediaType = "application/problem+json"))
     @ApiResponse(responseCode = "409", description = "El evento está cancelado o ya ha terminado", content = @Content(mediaType = "application/problem+json"))
     @PatchMapping("/{eventId}")
