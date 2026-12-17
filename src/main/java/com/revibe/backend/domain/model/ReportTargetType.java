@@ -7,9 +7,9 @@ import java.util.Locale;
  * gestiona el propio plan (echar a alguien o salirse).
  */
 public enum ReportTargetType {
-    USER, EVENT, PHOTO,
-    /** Comentario de un plan o de una foto (tabla comment). */
-    COMMENT, POST,
+    USER, EVENT,
+    /** Foto del álbum de un plan. En el álbum no hay comentarios. */
+    PHOTO, POST,
     /** Comentario de una publicación (tabla post_comment). */
     POST_COMMENT;
 

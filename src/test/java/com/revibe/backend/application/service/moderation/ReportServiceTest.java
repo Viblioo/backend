@@ -130,7 +130,7 @@ class ReportServiceTest {
 
     @Test
     void photosAreOnlyForAcceptedParticipants() {
-        when(targets.findPhoto(target)).thenReturn(Optional.of(new ReportTarget(author, event, null)));
+        when(targets.findPhoto(target)).thenReturn(Optional.of(new ReportTarget(author, event)));
         when(participants.findStatus(event, me)).thenReturn(Optional.of(ParticipantStatus.INVITED));
 
         assertNotFound(ReportTargetType.PHOTO);
@@ -138,17 +138,6 @@ class ReportServiceTest {
         when(participants.findStatus(event, me)).thenReturn(Optional.of(ParticipantStatus.ACCEPTED));
         report(ReportTargetType.PHOTO, target);
         verify(reports).saveOrGetOpen(command(ReportTargetType.PHOTO, target), NOW);
-    }
-
-    @Test
-    void aPhotoCommentNeedsTheAlbumAndAnEventCommentNeedsTheEvent() {
-        when(targets.findComment(target)).thenReturn(Optional.of(new ReportTarget(author, event, UUID.randomUUID())));
-        assertNotFound(ReportTargetType.COMMENT);
-        verifyNoInteractions(getEvent);
-
-        when(targets.findComment(target)).thenReturn(Optional.of(new ReportTarget(author, event, null)));
-        when(getEvent.get(any())).thenThrow(new EventNotFoundException());
-        assertNotFound(ReportTargetType.COMMENT);
     }
 
     @Test

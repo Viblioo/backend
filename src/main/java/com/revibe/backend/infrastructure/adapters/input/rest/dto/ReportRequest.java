@@ -11,7 +11,7 @@ import java.util.UUID;
 
 /** Body de POST /api/v1/reports. */
 public record ReportRequest(
-        @Schema(example = "photo", description = "comment es un comentario de un plan o de una foto; post_comment, el de una publicación") @NotNull @Pattern(regexp = "user|event|photo|comment|post|post_comment", message = "No se puede denunciar eso")
+        @Schema(example = "photo", description = "photo es una foto del álbum de un plan; post, una publicación; post_comment, un comentario de una publicación") @NotNull @Pattern(regexp = "user|event|photo|post|post_comment", message = "No se puede denunciar eso")
         String targetType,
         @NotNull
         UUID targetId,

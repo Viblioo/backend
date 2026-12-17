@@ -60,7 +60,6 @@ public class ReportService implements ReportUseCase {
             case USER -> requireVisibleUser(me, targetId);
             case EVENT -> requireVisibleEvent(me, targetId);
             case PHOTO -> requireMember(me, targetQuery.findPhoto(targetId));
-            case COMMENT -> requireVisibleComment(me, targetId);
             case POST -> requireVisiblePost(me, targetId);
             case POST_COMMENT -> requireVisiblePostComment(me, targetId);
         };
@@ -95,16 +94,6 @@ public class ReportService implements ReportUseCase {
             throw new ReportTargetNotFoundException();
         }
         return target.authorId();
-    }
-
-    /** El comentario de una foto lo ve quien ve el álbum; el de un plan, quien ve el plan. */
-    private UUID requireVisibleComment(UUID me, UUID commentId) {
-        ReportTarget comment = targetQuery.findComment(commentId).orElseThrow(ReportTargetNotFoundException::new);
-        if (comment.photoId() != null) {
-            return requireMember(me, Optional.of(comment));
-        }
-        requireVisibleEvent(me, comment.eventId());
-        return comment.authorId();
     }
 
     /** Las reglas están en PostAccess, como al abrirla, darle like o comentarla. */

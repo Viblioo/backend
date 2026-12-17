@@ -11,6 +11,4 @@ public interface ReportTargetQueryPort {
 
     /** Foto visible en la galería de su álbum. */
     Optional<ReportTarget> findPhoto(UUID photoId);
-
-    Optional<ReportTarget> findComment(UUID commentId);
 }

@@ -69,24 +69,19 @@ class ReportIntegrationTest extends HttpIntegrationTest {
         UUID open = event(luis, "public");
         participant(secret, eva, "accepted");
         UUID photo = photo(secret, luis);
-        UUID eventComment = comment(luis, open, null);
-        UUID photoComment = comment(luis, null, photo);
         UUID post = postOf(luis, secret, photo);
         UUID postComment = postComment(eva, post);
 
         report(ana, "event", secret).andExpect(status().isNotFound());
         report(ana, "photo", photo).andExpect(status().isNotFound());
-        report(ana, "comment", photoComment).andExpect(status().isNotFound());
         report(ana, "user", UUID.randomUUID()).andExpect(status().isNotFound());
 
         report(ana, "event", open).andExpect(status().isCreated());
-        report(ana, "comment", eventComment).andExpect(status().isCreated());
         report(ana, "post", post).andExpect(status().isCreated()); // Luis tiene la cuenta pública
         report(ana, "post_comment", postComment).andExpect(status().isCreated());
 
         report(eva, "event", secret).andExpect(status().isCreated());
         report(eva, "photo", photo).andExpect(status().isCreated());
-        report(eva, "comment", photoComment).andExpect(status().isCreated());
 
         block(luis, ana);
         report(ana, "user", luis.id()).andExpect(status().isNotFound());
@@ -100,6 +95,7 @@ class ReportIntegrationTest extends HttpIntegrationTest {
         report(ana, "user", ana.id()).andExpect(status().isBadRequest());
         report(ana, "event", event(ana, "public")).andExpect(status().isBadRequest());
         report(ana, "message", UUID.randomUUID()).andExpect(status().isBadRequest()); // los chats son privados
+        report(ana, "comment", UUID.randomUUID()).andExpect(status().isBadRequest()); // en el álbum no se comenta
 
         call(ana, post("/api/v1/reports"), "{\"targetType\":\"planet\",\"reason\":\"porque sí\",\"details\":\""
                 + "x".repeat(1001) + "\"}")
@@ -130,42 +126,5 @@ class ReportIntegrationTest extends HttpIntegrationTest {
     private int count(TestUser reporter) {
         return jdbc.queryForObject("SELECT count(*) FROM report WHERE reporter_id = ? AND details = 'algo'",
                 Integer.class, reporter.id());
-    }
-
-    private UUID photo(UUID event, TestUser uploader) {
-        UUID id = UUID.randomUUID();
-        jdbc.update("INSERT INTO album (event_id) VALUES (?) ON CONFLICT (event_id) DO NOTHING", event);
-        jdbc.update(
-                """
-                        INSERT INTO photo (id, album_id, uploader_id, storage_key, status, uploaded_at, blur_hash, width, height)
-                        VALUES (?, (SELECT id FROM album WHERE event_id = ?), ?, ?, 'ready', now(), 'LEHV6nWB2yk8', 10, 10)
-                        """,
-                id, event, uploader.id(), "test/" + id);
-        return id;
-    }
-
-    private UUID comment(TestUser author, UUID event, UUID photo) {
-        UUID id = UUID.randomUUID();
-        jdbc.update("INSERT INTO comment (id, author_id, event_id, photo_id, body) VALUES (?, ?, ?, ?, 'hola')", id,
-                author.id(), event, photo);
-        return id;
-    }
-
-    private UUID postComment(TestUser author, UUID post) {
-        return jdbc.queryForObject(
-                "INSERT INTO post_comment (post_id, author_id, body) VALUES (?, ?, 'hola') RETURNING id", UUID.class,
-                post, author.id());
-    }
-
-    /** En una sola sentencia: la clave de la portada es diferida y se comprueba al acabar la transacción. */
-    private UUID postOf(TestUser author, UUID event, UUID photo) {
-        UUID id = UUID.randomUUID();
-        jdbc.update("""
-                WITH p AS (
-                  INSERT INTO post (id, author_id, event_id, title, place_name, lat, lon, cover_photo_id)
-                  VALUES (?, ?, ?, 'Título', 'Sitio', 1, 1, ?) RETURNING id, cover_photo_id)
-                INSERT INTO post_photo (post_id, photo_id, position) SELECT id, cover_photo_id, 0 FROM p
-                """, id, author.id(), event, photo);
-        return id;
     }
 }

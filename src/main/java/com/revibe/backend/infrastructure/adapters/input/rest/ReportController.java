@@ -27,9 +27,9 @@ public class ReportController {
 
     private final ReportUseCase reportUseCase;
 
-    @Operation(summary = "Denunciar", description = "Denuncia una persona, un plan, una foto, un comentario o una "
-            + "publicación que puedas ver. Los mensajes del chat no se denuncian. Si ya tienes una denuncia abierta sobre lo mismo, "
-            + "devuelve esa.")
+    @Operation(summary = "Denunciar", description = "Denuncia una persona, un plan, una foto del álbum, una "
+            + "publicación o uno de sus comentarios, si puedes verlo. Los mensajes del chat no se denuncian. "
+            + "Si ya tienes una denuncia abierta sobre lo mismo, devuelve esa.")
     @ApiResponse(responseCode = "201", description = "Denuncia registrada")
     @ApiResponse(responseCode = "200", description = "Ya la habías denunciado y sigue abierta")
     @ApiResponse(responseCode = "400", description = "Datos no válidos (campo errors), o es algo tuyo", content = @Content(mediaType = "application/problem+json"))

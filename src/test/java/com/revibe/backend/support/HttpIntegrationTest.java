@@ -103,6 +103,37 @@ public abstract class HttpIntegrationTest extends IntegrationTest {
         jdbc.update("INSERT INTO user_block (blocker_id, blocked_id) VALUES (?, ?)", blocker.id(), blocked.id());
     }
 
+    /** Foto ya subida en el álbum del plan. */
+    protected UUID photo(UUID event, TestUser uploader) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("INSERT INTO album (event_id) VALUES (?) ON CONFLICT (event_id) DO NOTHING", event);
+        jdbc.update(
+                """
+                        INSERT INTO photo (id, album_id, uploader_id, storage_key, status, uploaded_at, blur_hash, width, height)
+                        VALUES (?, (SELECT id FROM album WHERE event_id = ?), ?, ?, 'ready', now(), 'LEHV6nWB2yk8', 10, 10)
+                        """,
+                id, event, uploader.id(), "test/" + id);
+        return id;
+    }
+
+    protected UUID postComment(TestUser author, UUID post) {
+        return jdbc.queryForObject(
+                "INSERT INTO post_comment (post_id, author_id, body) VALUES (?, ?, 'hola') RETURNING id", UUID.class,
+                post, author.id());
+    }
+
+    /** En una sola sentencia: la clave de la portada es diferida y se comprueba al acabar la transacción. */
+    protected UUID postOf(TestUser author, UUID event, UUID photo) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                WITH p AS (
+                  INSERT INTO post (id, author_id, event_id, title, place_name, lat, lon, cover_photo_id)
+                  VALUES (?, ?, ?, 'Título', 'Sitio', 1, 1, ?) RETURNING id, cover_photo_id)
+                INSERT INTO post_photo (post_id, photo_id, position) SELECT id, cover_photo_id, 0 FROM p
+                """, id, author.id(), event, photo);
+        return id;
+    }
+
     protected ResultActions call(TestUser as, MockHttpServletRequestBuilder request) throws Exception {
         return mvc.perform(request.header(HttpHeaders.AUTHORIZATION, "Bearer " + as.token()));
     }
