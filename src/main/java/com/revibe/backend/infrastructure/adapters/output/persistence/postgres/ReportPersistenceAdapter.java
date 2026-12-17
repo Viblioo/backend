@@ -44,42 +44,49 @@ public class ReportPersistenceAdapter implements ReportRepositoryPort {
             """;
 
     /**
-     * Cada denuncia con lo denunciado, en una consulta: solo casa el LEFT JOIN de su tipo. Si no casa ninguno es que ya
-     * no existe. Una foto del álbum no se enseña hasta que termina el plan, como a todo el mundo.
+     * Cada denuncia con lo denunciado, en una consulta. Lo denunciado está en una tabla distinta según el tipo: cada
+     * rama del UNION ALL empieza por su target_type, así que en cada fila PostgreSQL solo ejecuta la suya. Con un LEFT
+     * JOIN por tabla las miraba todas, y planificar tantos joins costaba más que ejecutarlos. Si no hay content (found
+     * null) es que ya no existe. Una foto del álbum no se enseña hasta que termina el plan, como a todo el mundo.
      */
     private static final String PAGE = """
             SELECT r.id, r.target_type, r.target_id, r.reason, r.details, r.status, r.created_at, r.reviewed_at,
                    r.review_note, r.reporter_id, reporter.username AS reporter_username,
                    author.id AS author_id, author.username AS author_username,
                    COALESCE(author.status = 'suspended', false) AS author_banned,
-                   COALESCE(u.id, e.id, ph.id, p.id, c.id) IS NOT NULL AS found,
-                   CASE r.target_type
-                        WHEN 'user' THEN u.bio
-                        WHEN 'event' THEN concat_ws(E'\\n', e.title, e.description)
-                        WHEN 'post' THEN p.title
-                        WHEN 'post_comment' THEN c.body
-                   END AS text,
-                   CASE r.target_type
-                        WHEN 'user' THEN ARRAY[u.avatar_key]
-                        WHEN 'event' THEN ARRAY[e.cover_key]
-                        WHEN 'photo' THEN CASE WHEN pe.ends_at <= now() THEN ARRAY[ph.storage_key] END
-                        WHEN 'post' THEN ARRAY(SELECT x.storage_key
-                                                 FROM post_photo pp
-                                                 JOIN photo x ON x.id = pp.photo_id AND x.status = 'ready'
-                                                WHERE pp.post_id = p.id
-                                                ORDER BY pp.position)
-                   END AS photo_keys,
-                   (ph.id IS NOT NULL AND pe.ends_at > now()) AS photos_hidden
+                   content.found, content.text, content.photo_keys, content.photos_hidden
               FROM report r
               JOIN users reporter ON reporter.id = r.reporter_id
-              LEFT JOIN users u ON r.target_type = 'user' AND u.id = r.target_id
-              LEFT JOIN event e ON r.target_type = 'event' AND e.id = r.target_id
-              LEFT JOIN photo ph ON r.target_type = 'photo' AND ph.id = r.target_id AND ph.status = 'ready'
-              LEFT JOIN album a ON a.id = ph.album_id
-              LEFT JOIN event pe ON pe.id = a.event_id
-              LEFT JOIN post p ON r.target_type = 'post' AND p.id = r.target_id
-              LEFT JOIN post_comment c ON r.target_type = 'post_comment' AND c.id = r.target_id
               LEFT JOIN users author ON author.id = r.target_author_id
+              LEFT JOIN LATERAL (
+                    SELECT true AS found, u.bio::text AS text, ARRAY[u.avatar_key] AS photo_keys,
+                           false AS photos_hidden
+                      FROM users u
+                     WHERE r.target_type = 'user' AND u.id = r.target_id
+                    UNION ALL
+                    SELECT true, concat_ws(E'\\n', e.title, e.description), ARRAY[e.cover_key], false
+                      FROM event e
+                     WHERE r.target_type = 'event' AND e.id = r.target_id
+                    UNION ALL
+                    SELECT true, NULL, CASE WHEN e.ends_at <= now() THEN ARRAY[ph.storage_key] END, e.ends_at > now()
+                      FROM photo ph
+                      JOIN album a ON a.id = ph.album_id
+                      JOIN event e ON e.id = a.event_id
+                     WHERE r.target_type = 'photo' AND ph.id = r.target_id AND ph.status = 'ready'
+                    UNION ALL
+                    SELECT true, p.title,
+                           ARRAY(SELECT x.storage_key
+                                   FROM post_photo pp
+                                   JOIN photo x ON x.id = pp.photo_id AND x.status = 'ready'
+                                  WHERE pp.post_id = p.id
+                                  ORDER BY pp.position), false
+                      FROM post p
+                     WHERE r.target_type = 'post' AND p.id = r.target_id
+                    UNION ALL
+                    SELECT true, c.body, NULL, false
+                      FROM post_comment c
+                     WHERE r.target_type = 'post_comment' AND c.id = r.target_id
+              ) content ON true
              WHERE r.status = :status
             """;
 
