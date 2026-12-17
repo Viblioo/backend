@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -16,14 +17,18 @@ import com.revibe.backend.application.ports.output.album.PhotoRepositoryPort;
 import com.revibe.backend.application.ports.output.moderation.ModeratorPort;
 import com.revibe.backend.application.ports.output.moderation.ReportRepositoryPort;
 import com.revibe.backend.application.ports.output.moderation.ReportedTarget;
+import com.revibe.backend.application.ports.output.moderation.UserBanPort;
 import com.revibe.backend.application.ports.output.post.PostCommentRepositoryPort;
 import com.revibe.backend.application.ports.output.post.PostRepositoryPort;
+import com.revibe.backend.application.ports.output.security.SessionPort;
 import com.revibe.backend.application.ports.output.storage.FileStoragePort;
 import com.revibe.backend.application.service.album.StoredFileRemover;
+import com.revibe.backend.domain.exception.CannotBanModeratorException;
 import com.revibe.backend.domain.exception.InvalidUserDataException;
 import com.revibe.backend.domain.exception.NotModeratorException;
 import com.revibe.backend.domain.exception.ReportAlreadyResolvedException;
 import com.revibe.backend.domain.exception.ReportNotFoundException;
+import com.revibe.backend.domain.exception.UserNotBannedException;
 import com.revibe.backend.domain.model.Photo;
 import com.revibe.backend.domain.model.PhotoStatus;
 import com.revibe.backend.domain.model.ReportStatus;
@@ -49,11 +54,16 @@ class ModerationServiceTest {
     private final UUID report = UUID.randomUUID();
     private final UUID otherReport = UUID.randomUUID();
     private final UUID target = UUID.randomUUID();
+    private final UUID author = UUID.randomUUID();
 
     @Mock
     private ModeratorPort moderators;
     @Mock
     private ReportRepositoryPort reports;
+    @Mock
+    private UserBanPort bans;
+    @Mock
+    private SessionPort sessions;
     @Mock
     private PostRepositoryPort posts;
     @Mock
@@ -67,7 +77,7 @@ class ModerationServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new ModerationService(moderators, reports, posts, postComments, photos,
+        service = new ModerationService(moderators, reports, bans, sessions, posts, postComments, photos,
                 new StoredFileRemover(storage), storage, Clock.fixed(NOW, ZoneOffset.UTC));
         lenient().when(moderators.isModerator(moderator)).thenReturn(true);
     }
@@ -75,12 +85,13 @@ class ModerationServiceTest {
     @Test
     void onlyForModerators() {
         UUID someone = UUID.randomUUID();
-        var command = new ResolveReportCommand(someone, report, ModerationAction.DELETE_CONTENT, null);
+        var command = new ResolveReportCommand(someone, report, ModerationAction.DELETE_CONTENT, true, null);
 
         assertThatThrownBy(() -> service.list(someone, ReportStatus.OPEN, null, null))
                 .isInstanceOf(NotModeratorException.class);
         assertThatThrownBy(() -> service.resolve(command)).isInstanceOf(NotModeratorException.class);
-        verifyNoInteractions(reports, posts, postComments, photos);
+        assertThatThrownBy(() -> service.unban(someone, target)).isInstanceOf(NotModeratorException.class);
+        verifyNoInteractions(reports, bans, sessions, posts, postComments, photos);
     }
 
     @Test
@@ -158,6 +169,54 @@ class ModerationServiceTest {
         verifyNoInteractions(posts);
     }
 
+    @Test
+    void banningClosesEverythingAgainstTheAuthorAndTheirSessions() {
+        givenReportAgainst(author);
+        when(bans.ban(author, moderator, report, NOW)).thenReturn(true);
+        when(reports.lockOpenAgainst(author)).thenReturn(List.of(report, otherReport));
+
+        resolveAndBan(ModerationAction.DELETE_CONTENT);
+
+        verify(posts).delete(target);
+        verify(sessions, atLeastOnce()).revokeAll(author);
+        verify(reports).close(List.of(report, otherReport), ReportStatus.ACTIONED, moderator, "nota", NOW);
+    }
+
+    @Test
+    void moderatorsCannotBeBanned() {
+        givenReportAgainst(moderator); // ni a uno mismo
+
+        assertThatThrownBy(() -> resolveAndBan(ModerationAction.MARK_ACTIONED))
+                .isInstanceOf(CannotBanModeratorException.class);
+        verifyNoInteractions(sessions);
+        verify(reports, never()).close(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void someoneAlreadyBannedJustClosesTheReport() {
+        givenReportAgainst(author);
+        when(reports.lockOpenAgainst(author)).thenReturn(List.of(report));
+
+        resolveAndBan(ModerationAction.MARK_ACTIONED);
+
+        verify(reports).close(List.of(report), ReportStatus.ACTIONED, moderator, "nota", NOW);
+    }
+
+    @Test
+    void dismissingAndBanningMakesNoSense() {
+        assertThatThrownBy(() -> resolveAndBan(ModerationAction.DISMISS))
+                .isInstanceOf(InvalidUserDataException.class);
+        verifyNoInteractions(bans, reports);
+    }
+
+    @Test
+    void unbansOnlySomeoneBanned() {
+        when(bans.unban(author)).thenReturn(true, false);
+
+        service.unban(moderator, author);
+        assertThatThrownBy(() -> service.unban(moderator, author)).isInstanceOf(UserNotBannedException.class);
+    }
+
     private void givenOpen(ReportTargetType type) {
         var reported = new ReportedTarget(type, target);
         when(reports.findTarget(report)).thenReturn(Optional.of(reported));
@@ -165,7 +224,16 @@ class ModerationServiceTest {
     }
 
     private void resolve(ModerationAction action) {
-        service.resolve(new ResolveReportCommand(moderator, report, action, "nota"));
+        service.resolve(new ResolveReportCommand(moderator, report, action, false, "nota"));
+    }
+
+    private void resolveAndBan(ModerationAction action) {
+        service.resolve(new ResolveReportCommand(moderator, report, action, true, "nota"));
+    }
+
+    private void givenReportAgainst(UUID author) {
+        when(reports.findTarget(report)).thenReturn(Optional.of(new ReportedTarget(ReportTargetType.POST, target)));
+        when(reports.findTargetAuthor(report)).thenReturn(Optional.of(author));
     }
 
     private Photo photo(PhotoStatus status) {

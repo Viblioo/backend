@@ -24,6 +24,10 @@ public record ReportListResponse(List<Item> items,
             @Schema(description = "open, actioned o dismissed")
             String status,
             Person reporter,
+            @Schema(description = "La persona denunciada o el autor de lo denunciado, aunque ya se haya borrado")
+            Person targetAuthor,
+            @Schema(description = "true si targetAuthor está baneado ahora")
+            boolean authorBanned,
             @Schema(description = "Lo denunciado, tal como está ahora; null si ya no existe")
             Content content,
             Instant createdAt,
@@ -38,8 +42,9 @@ public record ReportListResponse(List<Item> items,
                     : new Content(Person.from(entry.content().author()), entry.content().text(), view.photoUrls(),
                             entry.content().photosHidden());
             return new Item(entry.id(), entry.target().type().key(), entry.target().id(), entry.reason().key(),
-                    entry.details(), entry.status().key(), Person.from(entry.reporter()), content, entry.createdAt(),
-                    entry.reviewedAt(), entry.reviewNote());
+                    entry.details(), entry.status().key(), Person.from(entry.reporter()),
+                    entry.targetAuthor() == null ? null : Person.from(entry.targetAuthor()), entry.authorBanned(),
+                    content, entry.createdAt(), entry.reviewedAt(), entry.reviewNote());
         }
     }
 
@@ -59,7 +64,8 @@ public record ReportListResponse(List<Item> items,
             boolean photosHidden) {
     }
 
-    public static ReportListResponse from(ReportPage page, @Nullable String nextCursor) {
+    public static ReportListResponse from(ReportPage page, @Nullable
+    String nextCursor) {
         return new ReportListResponse(page.items().stream().map(Item::from).toList(), nextCursor);
     }
 }

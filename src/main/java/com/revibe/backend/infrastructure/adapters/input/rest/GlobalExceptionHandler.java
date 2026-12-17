@@ -436,6 +436,20 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return pd;
     }
 
+    @ExceptionHandler(CannotBanModeratorException.class)
+    public ProblemDetail handleCannotBanModerator(CannotBanModeratorException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
+        pd.setTitle("Sin permiso");
+        return pd;
+    }
+
+    @ExceptionHandler(UserNotBannedException.class)
+    public ProblemDetail handleUserNotBanned(UserNotBannedException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        pd.setTitle("No encontrado");
+        return pd;
+    }
+
     @ExceptionHandler(ReportNotFoundException.class)
     public ProblemDetail handleReportNotFound(ReportNotFoundException ex) {
         ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());

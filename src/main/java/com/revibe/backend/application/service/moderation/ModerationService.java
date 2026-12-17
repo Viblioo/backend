@@ -11,14 +11,19 @@ import com.revibe.backend.application.ports.output.moderation.ReportCursor;
 import com.revibe.backend.application.ports.output.moderation.ReportEntry;
 import com.revibe.backend.application.ports.output.moderation.ReportRepositoryPort;
 import com.revibe.backend.application.ports.output.moderation.ReportedTarget;
+import com.revibe.backend.application.ports.output.moderation.UserBanPort;
 import com.revibe.backend.application.ports.output.post.PostCommentRepositoryPort;
 import com.revibe.backend.application.ports.output.post.PostRepositoryPort;
+import com.revibe.backend.application.ports.output.security.SessionPort;
 import com.revibe.backend.application.ports.output.storage.FileStoragePort;
+import com.revibe.backend.application.service.album.AfterCommit;
 import com.revibe.backend.application.service.album.StoredFileRemover;
+import com.revibe.backend.domain.exception.CannotBanModeratorException;
 import com.revibe.backend.domain.exception.InvalidUserDataException;
 import com.revibe.backend.domain.exception.NotModeratorException;
 import com.revibe.backend.domain.exception.ReportAlreadyResolvedException;
 import com.revibe.backend.domain.exception.ReportNotFoundException;
+import com.revibe.backend.domain.exception.UserNotBannedException;
 import com.revibe.backend.domain.model.Photo;
 import com.revibe.backend.domain.model.ReportStatus;
 import java.time.Clock;
@@ -36,6 +41,8 @@ public class ModerationService implements ModerationUseCase {
 
     private final ModeratorPort moderators;
     private final ReportRepositoryPort reports;
+    private final UserBanPort bans;
+    private final SessionPort sessions;
     private final PostRepositoryPort posts;
     private final PostCommentRepositoryPort postComments;
     private final PhotoRepositoryPort photos;
@@ -45,8 +52,10 @@ public class ModerationService implements ModerationUseCase {
 
     @Override
     @Transactional(readOnly = true)
-    public ReportPage list(UUID moderatorId, ReportStatus status, @Nullable ReportCursor after,
-            @Nullable Integer limit) {
+    public ReportPage list(UUID moderatorId, ReportStatus status, @Nullable
+    ReportCursor after,
+            @Nullable
+            Integer limit) {
         requireModerator(moderatorId);
         int size = limit == null ? DEFAULT_LIMIT : Math.clamp(limit, 1, MAX_LIMIT);
         // Se pide una de más para saber si hay otra página sin hacer un COUNT
@@ -61,18 +70,48 @@ public class ModerationService implements ModerationUseCase {
     @Transactional
     public void resolve(ResolveReportCommand command) {
         requireModerator(command.moderatorId());
+        boolean dismiss = command.action() == ModerationAction.DISMISS;
+        if (dismiss && command.banUser()) {
+            throw new InvalidUserDataException("banUser", "No se puede descartar la denuncia y banear a la vez");
+        }
+        Instant now = Instant.now(clock);
         ReportedTarget target = reports.findTarget(command.reportId()).orElseThrow(ReportNotFoundException::new);
-        List<UUID> open = reports.lockOpen(target);
+        List<UUID> open = command.banUser() ? ban(command, now) : reports.lockOpen(target);
         if (!open.contains(command.reportId())) {
             throw new ReportAlreadyResolvedException();
         }
         if (command.action() == ModerationAction.DELETE_CONTENT) {
             delete(target);
         }
-        boolean dismiss = command.action() == ModerationAction.DISMISS;
         reports.close(dismiss ? List.of(command.reportId()) : open,
                 dismiss ? ReportStatus.DISMISSED : ReportStatus.ACTIONED, command.moderatorId(), command.note(),
-                Instant.now(clock));
+                now);
+    }
+
+    @Override
+    @Transactional
+    public void unban(UUID moderatorId, UUID userId) {
+        requireModerator(moderatorId);
+        if (!bans.unban(userId)) {
+            throw new UserNotBannedException();
+        }
+    }
+
+    /**
+     * Banea al autor de lo denunciado y devuelve todas las denuncias abiertas contra él y lo suyo, bloqueadas, para
+     * cerrarlas de una vez. Si ya estaba baneado no falla.
+     */
+    private List<UUID> ban(ResolveReportCommand command, Instant now) {
+        UUID author = reports.findTargetAuthor(command.reportId())
+                .orElseThrow(() -> new InvalidUserDataException("banUser", "No se sabe de quién era lo denunciado"));
+        if (!bans.ban(author, command.moderatorId(), command.reportId(), now) && moderators.isModerator(author)) {
+            throw new CannotBanModeratorException();
+        }
+        // Dos veces: ahora, para que si Redis falla no quede baneado con la sesión abierta; y tras el commit, por si
+        // ha iniciado sesión justo antes de que se confirme
+        sessions.revokeAll(author);
+        AfterCommit.run(() -> sessions.revokeAll(author));
+        return reports.lockOpenAgainst(author);
     }
 
     /** Si ya lo había borrado su autor no falla: el resultado es el mismo. */

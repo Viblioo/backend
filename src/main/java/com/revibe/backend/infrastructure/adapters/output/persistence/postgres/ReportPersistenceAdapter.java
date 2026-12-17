@@ -36,21 +36,23 @@ public class ReportPersistenceAdapter implements ReportRepositoryPort {
      * sentencia. xmax = 0 solo en las filas recién insertadas.
      */
     private static final String SAVE_OR_GET_OPEN = """
-            INSERT INTO report (reporter_id, target_type, target_id, reason, details, created_at)
-            VALUES (:reporterId, :targetType, :targetId, :reason, :details, :now)
+            INSERT INTO report (reporter_id, target_type, target_id, target_author_id, reason, details, created_at)
+            VALUES (:reporterId, :targetType, :targetId, :targetAuthorId, :reason, :details, :now)
             ON CONFLICT (reporter_id, target_type, target_id) WHERE status = 'open'
             DO UPDATE SET status = report.status
             RETURNING id, created_at, (xmax = 0) AS created
             """;
 
     /**
-     * Cada denuncia con lo denunciado, en una consulta: solo casa el LEFT JOIN de su tipo. Sin autor (author_id null) es
-     * que ya no existe. Una foto del álbum no se enseña hasta que termina el plan, como a todo el mundo.
+     * Cada denuncia con lo denunciado, en una consulta: solo casa el LEFT JOIN de su tipo. Si no casa ninguno es que ya
+     * no existe. Una foto del álbum no se enseña hasta que termina el plan, como a todo el mundo.
      */
     private static final String PAGE = """
             SELECT r.id, r.target_type, r.target_id, r.reason, r.details, r.status, r.created_at, r.reviewed_at,
                    r.review_note, r.reporter_id, reporter.username AS reporter_username,
                    author.id AS author_id, author.username AS author_username,
+                   COALESCE(author.status = 'suspended', false) AS author_banned,
+                   COALESCE(u.id, e.id, ph.id, p.id, c.id) IS NOT NULL AS found,
                    CASE r.target_type
                         WHEN 'user' THEN u.bio
                         WHEN 'event' THEN concat_ws(E'\\n', e.title, e.description)
@@ -77,8 +79,7 @@ public class ReportPersistenceAdapter implements ReportRepositoryPort {
               LEFT JOIN event pe ON pe.id = a.event_id
               LEFT JOIN post p ON r.target_type = 'post' AND p.id = r.target_id
               LEFT JOIN post_comment c ON r.target_type = 'post_comment' AND c.id = r.target_id
-              LEFT JOIN users author
-                     ON author.id = COALESCE(u.id, e.owner_id, ph.uploader_id, p.author_id, c.author_id)
+              LEFT JOIN users author ON author.id = r.target_author_id
              WHERE r.status = :status
             """;
 
@@ -87,11 +88,12 @@ public class ReportPersistenceAdapter implements ReportRepositoryPort {
     private final JdbcClient jdbc;
 
     @Override
-    public ReportResult saveOrGetOpen(ReportCommand report, Instant now) {
+    public ReportResult saveOrGetOpen(ReportCommand report, UUID targetAuthorId, Instant now) {
         return jdbc.sql(SAVE_OR_GET_OPEN)
                 .param("reporterId", report.reporterId())
                 .param("targetType", report.targetType().key())
                 .param("targetId", report.targetId())
+                .param("targetAuthorId", targetAuthorId)
                 .param("reason", report.reason().key())
                 .param("details", report.details())
                 .param("now", timestamp(now))
@@ -101,7 +103,8 @@ public class ReportPersistenceAdapter implements ReportRepositoryPort {
     }
 
     @Override
-    public List<ReportEntry> findPage(ReportStatus status, @Nullable ReportCursor after, int limit) {
+    public List<ReportEntry> findPage(ReportStatus status, @Nullable
+    ReportCursor after, int limit) {
         var query = after == null
                 ? jdbc.sql(PAGE + ORDER)
                 : jdbc.sql(PAGE + " AND (r.created_at, r.id) > (:afterAt, :afterId)" + ORDER)
@@ -122,6 +125,27 @@ public class ReportPersistenceAdapter implements ReportRepositoryPort {
     }
 
     @Override
+    public Optional<UUID> findTargetAuthor(UUID reportId) {
+        return jdbc.sql("SELECT target_author_id FROM report WHERE id = :id AND target_author_id IS NOT NULL")
+                .param("id", reportId)
+                .query(UUID.class)
+                .optional();
+    }
+
+    @Override
+    public List<UUID> lockOpenAgainst(UUID authorId) {
+        return jdbc.sql("""
+                SELECT id FROM report
+                 WHERE target_author_id = :authorId AND status = 'open'
+                 ORDER BY id
+                   FOR UPDATE
+                """)
+                .param("authorId", authorId)
+                .query(UUID.class)
+                .list();
+    }
+
+    @Override
     public List<UUID> lockOpen(ReportedTarget target) {
         // Siempre en el mismo orden: dos moderadores a la vez no se bloquean entre ellos
         return jdbc.sql("""
@@ -137,7 +161,8 @@ public class ReportPersistenceAdapter implements ReportRepositoryPort {
     }
 
     @Override
-    public void close(Collection<UUID> reportIds, ReportStatus status, UUID moderatorId, @Nullable String note,
+    public void close(Collection<UUID> reportIds, ReportStatus status, UUID moderatorId, @Nullable
+    String note,
             Instant now) {
         jdbc.sql("""
                 UPDATE report
@@ -154,15 +179,17 @@ public class ReportPersistenceAdapter implements ReportRepositoryPort {
 
     private static ReportEntry mapEntry(ResultSet rs, int rowNum) throws SQLException {
         UUID authorId = rs.getObject("author_id", UUID.class);
-        var content = authorId == null
+        var author = authorId == null ? null : new ReportEntry.Person(authorId, rs.getString("author_username"));
+        var content = author == null || !rs.getBoolean("found")
                 ? null
-                : new ReportEntry.Content(new ReportEntry.Person(authorId, rs.getString("author_username")),
-                        rs.getString("text"), photoKeys(rs.getArray("photo_keys")), rs.getBoolean("photos_hidden"));
+                : new ReportEntry.Content(author, rs.getString("text"), photoKeys(rs.getArray("photo_keys")),
+                        rs.getBoolean("photos_hidden"));
         return new ReportEntry(rs.getObject("id", UUID.class), target(rs),
                 ReportReason.fromKey(rs.getString("reason")), rs.getString("details"),
                 ReportStatus.fromKey(rs.getString("status")),
                 new ReportEntry.Person(rs.getObject("reporter_id", UUID.class), rs.getString("reporter_username")),
-                content, instant(rs, "created_at"), instant(rs, "reviewed_at"), rs.getString("review_note"));
+                author, rs.getBoolean("author_banned"), content, instant(rs, "created_at"), instant(rs, "reviewed_at"),
+                rs.getString("review_note"));
     }
 
     private static ReportedTarget target(ResultSet rs) throws SQLException {
@@ -171,7 +198,8 @@ public class ReportPersistenceAdapter implements ReportRepositoryPort {
     }
 
     /** Sin las null: quien no tiene avatar o el plan sin portada. */
-    private static List<String> photoKeys(@Nullable Array keys) throws SQLException {
+    private static List<String> photoKeys(@Nullable
+    Array keys) throws SQLException {
         return keys == null
                 ? List.of()
                 : Arrays.stream((String[]) keys.getArray()).filter(Objects::nonNull).toList();

@@ -100,10 +100,10 @@ class ReportServiceTest {
         givenUser(target, false);
         givenRelationship(target, false, true, false); // le he bloqueado yo: se puede
         var saved = new ReportResult(UUID.randomUUID(), NOW, true);
-        when(reports.saveOrGetOpen(any(), any())).thenReturn(saved);
+        when(reports.saveOrGetOpen(any(), any(), any())).thenReturn(saved);
 
         assertThat(report(ReportTargetType.USER, target)).isSameAs(saved);
-        verify(reports).saveOrGetOpen(command(ReportTargetType.USER, target), NOW);
+        verify(reports).saveOrGetOpen(command(ReportTargetType.USER, target), target, NOW);
 
         givenRelationship(target, false, false, true);
         assertNotFound(ReportTargetType.USER);
@@ -137,14 +137,14 @@ class ReportServiceTest {
 
         when(participants.findStatus(event, me)).thenReturn(Optional.of(ParticipantStatus.ACCEPTED));
         report(ReportTargetType.PHOTO, target);
-        verify(reports).saveOrGetOpen(command(ReportTargetType.PHOTO, target), NOW);
+        verify(reports).saveOrGetOpen(command(ReportTargetType.PHOTO, target), author, NOW);
     }
 
     @Test
     void aPostIsReportableIfItCanBeOpened() {
         givenPost(target, author);
         report(ReportTargetType.POST, target);
-        verify(reports).saveOrGetOpen(command(ReportTargetType.POST, target), NOW);
+        verify(reports).saveOrGetOpen(command(ReportTargetType.POST, target), author, NOW);
 
         when(postAccess.requireVisible(target, me)).thenThrow(new PostNotFoundException());
         assertNotFound(ReportTargetType.POST);
@@ -158,7 +158,7 @@ class ReportServiceTest {
         givenPost(postId, UUID.randomUUID());
         givenUser(author, false);
         report(ReportTargetType.POST_COMMENT, target);
-        verify(reports).saveOrGetOpen(command(ReportTargetType.POST_COMMENT, target), NOW);
+        verify(reports).saveOrGetOpen(command(ReportTargetType.POST_COMMENT, target), author, NOW);
 
         when(graph.isBlockedEitherWay(me, author)).thenReturn(true);
         assertNotFound(ReportTargetType.POST_COMMENT);

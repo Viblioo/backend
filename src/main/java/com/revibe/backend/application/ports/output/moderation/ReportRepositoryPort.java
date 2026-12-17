@@ -13,18 +13,26 @@ import org.jspecify.annotations.Nullable;
 public interface ReportRepositoryPort {
 
     /** Guarda la denuncia o devuelve la que esa persona ya tiene abierta sobre lo mismo. Vale con dos a la vez. */
-    ReportResult saveOrGetOpen(ReportCommand report, Instant now);
+    ReportResult saveOrGetOpen(ReportCommand report, UUID targetAuthorId, Instant now);
 
     /** Denuncias en ese estado de la más antigua a la más nueva por (createdAt, id), después de {@code after}. */
-    List<ReportEntry> findPage(ReportStatus status, @Nullable ReportCursor after, int limit);
+    List<ReportEntry> findPage(ReportStatus status, @Nullable
+    ReportCursor after, int limit);
 
     Optional<ReportedTarget> findTarget(UUID reportId);
 
+    /** De quién es lo denunciado, aunque ya no exista. */
+    Optional<UUID> findTargetAuthor(UUID reportId);
+
     /**
-     * Ids de las denuncias abiertas sobre eso, bloqueadas hasta el final de la transacción: dos moderadores a la vez con
-     * lo mismo van uno detrás de otro, y el segundo ya las ve cerradas.
+     * Ids de las denuncias abiertas sobre eso, bloqueadas hasta el final de la transacción: dos moderadores a la vez
+     * con lo mismo van uno detrás de otro, y el segundo ya las ve cerradas.
      */
     List<UUID> lockOpen(ReportedTarget target);
 
-    void close(Collection<UUID> reportIds, ReportStatus status, UUID moderatorId, @Nullable String note, Instant now);
+    /** Como lockOpen, pero todas las denuncias abiertas contra esa persona y contra cualquier cosa suya. */
+    List<UUID> lockOpenAgainst(UUID authorId);
+
+    void close(Collection<UUID> reportIds, ReportStatus status, UUID moderatorId, @Nullable
+    String note, Instant now);
 }

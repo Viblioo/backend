@@ -66,7 +66,7 @@ public class ReportService implements ReportUseCase {
         if (authorId.equals(me)) {
             throw new CannotReportOwnContentException();
         }
-        return reportRepository.saveOrGetOpen(command, Instant.now(clock));
+        return reportRepository.saveOrGetOpen(command, authorId, Instant.now(clock));
     }
 
     /** Como en su perfil: si te ha bloqueado no existe; si le has bloqueado tú, sí se puede denunciar. */

@@ -3,21 +3,29 @@ package com.revibe.backend.infrastructure.adapters.input.rest;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.revibe.backend.application.ports.output.security.PasswordHasherPort;
 import com.revibe.backend.support.HttpIntegrationTest;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /** Lo que hacen los moderadores, por HTTP contra PostgreSQL real. */
 class ModerationIntegrationTest extends HttpIntegrationTest {
 
     private static final String REPORTS = "/api/v1/moderation/reports";
+    private static final String UNBAN = "/api/v1/moderation/users/{id}/unban";
+
+    @Autowired
+    private PasswordHasherPort passwordHasher;
 
     private TestUser moderator;
     private TestUser ana;
@@ -123,6 +131,84 @@ class ModerationIntegrationTest extends HttpIntegrationTest {
         resolve(moderator, UUID.randomUUID(), "ban").andExpect(status().isBadRequest());
         call(moderator, get(REPORTS).param("status", "x")).andExpect(status().isBadRequest());
         call(moderator, get(REPORTS).param("cursor", "x")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void bansTheAuthorFromTheReportAndCanUndoIt() throws Exception {
+        jdbc.update("UPDATE users SET password_hash = ? WHERE id = ?", passwordHasher.hash("secreta123"), luis.id());
+        jdbc.update("INSERT INTO user_devices (user_id, platform, push_token) VALUES (?, 'android', ?)", luis.id(),
+                "tok-" + luis.id());
+        UUID event = endedEvent();
+        UUID post = postOf(luis, event, photo(event, luis));
+        UUID comment = postComment(luis, post);
+        UUID aboutComment = report(ana, "post_comment", comment);
+        UUID aboutHim = report(ana, "user", luis.id());
+
+        resolveAndBan(aboutComment, "delete_content").andExpect(status().isNoContent());
+
+        assertThat(count("post_comment", comment)).isZero();
+        assertThat(count("post", post)).isOne(); // lo demás no se borra
+        JsonNode closed = find(aboutComment, "actioned");
+        assertThat(closed.hasNonNull("content")).isFalse();
+        assertThat(closed.at("/targetAuthor/id").asString()).isEqualTo(luis.id().toString());
+        assertThat(closed.at("/authorBanned").asBoolean()).isTrue();
+        assertThat(find(aboutHim, "actioned")).isNotNull();
+        var row = jdbc.queryForMap("SELECT status, banned_by, ban_reason, banned_at FROM users WHERE id = ?",
+                luis.id());
+        assertThat(row).containsEntry("status", "suspended")
+                .containsEntry("banned_by", moderator.id())
+                .containsEntry("ban_reason", "spam");
+        assertThat(row.get("banned_at")).isNotNull();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM user_devices WHERE user_id = ?", Integer.class,
+                luis.id())).isZero();
+
+        call(luis, get("/api/v1/events")).andExpect(status().isUnauthorized());
+        login(luis).andExpect(status().isForbidden()).andExpect(jsonPath("$.status").value("suspended"));
+
+        call(ana, post(UNBAN, luis.id())).andExpect(status().isForbidden());
+        call(moderator, post(UNBAN, luis.id())).andExpect(status().isNoContent());
+        call(moderator, post(UNBAN, luis.id())).andExpect(status().isNotFound());
+        login(luis).andExpect(status().isOk());
+        assertThat(find(aboutComment, "actioned").at("/authorBanned").asBoolean()).isFalse();
+    }
+
+    @Test
+    void bansTheAuthorEvenIfTheyDeletedItFirst() throws Exception {
+        UUID event = endedEvent();
+        UUID comment = postComment(luis, postOf(luis, event, photo(event, luis)));
+        UUID report = report(ana, "post_comment", comment);
+        jdbc.update("DELETE FROM post_comment WHERE id = ?", comment);
+
+        resolveAndBan(report, "mark_actioned").andExpect(status().isNoContent());
+
+        assertThat(userStatus(luis)).isEqualTo("suspended");
+    }
+
+    @Test
+    void banRulesOverHttp() throws Exception {
+        UUID aboutModerator = report(ana, "user", moderator.id());
+        resolveAndBan(aboutModerator, "mark_actioned").andExpect(status().isForbidden());
+        assertThat(userStatus(moderator)).isEqualTo("active");
+
+        UUID aboutLuis = report(ana, "user", luis.id());
+        resolveAndBan(aboutLuis, "dismiss").andExpect(status().isBadRequest());
+        resolveAndBan(aboutLuis, "delete_content").andExpect(status().isBadRequest());
+        assertThat(userStatus(luis)).isEqualTo("active"); // se deshace todo
+        assertThat(find(aboutLuis, "open")).isNotNull();
+    }
+
+    private ResultActions resolveAndBan(UUID report, String action) throws Exception {
+        return call(moderator, post(REPORTS + "/{id}/resolve", report),
+                "{\"action\":\"" + action + "\",\"banUser\":true}");
+    }
+
+    private ResultActions login(TestUser user) throws Exception {
+        return mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"username\":\"" + user.username() + "\",\"password\":\"secreta123\"}"));
+    }
+
+    private String userStatus(TestUser user) {
+        return jdbc.queryForObject("SELECT status FROM users WHERE id = ?", String.class, user.id());
     }
 
     /** Pasa las páginas de una en una, que de paso prueba el cursor: en la BD puede haber denuncias de otros. */

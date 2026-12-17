@@ -10,12 +10,21 @@ import org.jspecify.annotations.Nullable;
 /**
  * Una denuncia como la ve un moderador.
  *
+ * @param targetAuthor
+ *            la persona denunciada o el autor de lo denunciado, aunque ya no exista
+ * @param authorBanned
+ *            si esa persona está baneada ahora
  * @param content
  *            lo denunciado, tal como está ahora; null si ya no existe
  */
-public record ReportEntry(UUID id, ReportedTarget target, ReportReason reason, @Nullable String details,
-        ReportStatus status, Person reporter, @Nullable Content content, Instant createdAt,
-        @Nullable Instant reviewedAt, @Nullable String reviewNote) {
+public record ReportEntry(UUID id, ReportedTarget target, ReportReason reason, @Nullable
+String details,
+        ReportStatus status, Person reporter, @Nullable
+        Person targetAuthor, boolean authorBanned, @Nullable
+        Content content, Instant createdAt,
+        @Nullable
+        Instant reviewedAt, @Nullable
+        String reviewNote) {
 
     public record Person(UUID id, String username) {
     }
@@ -28,6 +37,7 @@ public record ReportEntry(UUID id, ReportedTarget target, ReportReason reason, @
      * @param photosHidden
      *            es una foto de un álbum sin revelar: hasta entonces nadie la ve, tampoco los moderadores
      */
-    public record Content(Person author, @Nullable String text, List<String> photoKeys, boolean photosHidden) {
+    public record Content(Person author, @Nullable
+    String text, List<String> photoKeys, boolean photosHidden) {
     }
 }

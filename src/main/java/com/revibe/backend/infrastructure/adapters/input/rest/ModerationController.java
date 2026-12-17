@@ -53,11 +53,13 @@ public class ModerationController {
 
     @Operation(summary = "Resolver una denuncia (moderadores)", description = "delete_content borra la foto del álbum, "
             + "la publicación o el comentario (no vale para personas ni planes) y mark_actioned no borra nada; las dos "
-            + "cierran todas las denuncias abiertas sobre lo mismo. dismiss descarta solo esta.")
+            + "cierran todas las denuncias abiertas sobre lo mismo. dismiss descarta solo esta. Con banUser además "
+            + "se banea al autor: se cierran sus sesiones, no puede volver a entrar y se cierran todas las denuncias "
+            + "abiertas contra él y lo suyo.")
     @ApiResponse(responseCode = "204", description = "Resuelta")
     @ApiResponse(responseCode = "400", description = "Datos no válidos, o eso no se puede borrar", content = @Content(mediaType = "application/problem+json"))
     @ApiResponse(responseCode = "401", description = "Sin token o token no válido")
-    @ApiResponse(responseCode = "403", description = "No eres moderador", content = @Content(mediaType = "application/problem+json"))
+    @ApiResponse(responseCode = "403", description = "No eres moderador, o quieres banear a uno", content = @Content(mediaType = "application/problem+json"))
     @ApiResponse(responseCode = "404", description = "No existe esa denuncia", content = @Content(mediaType = "application/problem+json"))
     @ApiResponse(responseCode = "409", description = "Ya estaba resuelta", content = @Content(mediaType = "application/problem+json"))
     @PostMapping("/{id}/resolve")
