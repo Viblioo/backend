@@ -36,7 +36,8 @@ public interface EventParticipantRepositoryPort {
     Set<UUID> findAcceptedUserIds(UUID eventId);
 
     /**
-     * Si el usuario es o ha sido participante (accepted o left). En el Tricount, quien se fue sigue en las deudas y se
+     * Si el usuario es o ha sido participante (accepted, left o removed). En el Tricount, quien se fue o fue
+     * expulsado sigue en las deudas y se
      * le puede registrar un pago.
      */
     boolean hasBeenMember(UUID eventId, UUID userId);

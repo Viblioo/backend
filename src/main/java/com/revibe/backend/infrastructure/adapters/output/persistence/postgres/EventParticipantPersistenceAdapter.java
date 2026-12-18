@@ -58,6 +58,6 @@ public class EventParticipantPersistenceAdapter implements EventParticipantRepos
     @Override
     public boolean hasBeenMember(UUID eventId, UUID userId) {
         return jpaRepository.existsByIdEventIdAndIdUserIdAndStatusIn(eventId, userId,
-                EnumSet.of(ParticipantStatus.ACCEPTED, ParticipantStatus.LEFT));
+                EnumSet.of(ParticipantStatus.ACCEPTED, ParticipantStatus.LEFT, ParticipantStatus.REMOVED));
     }
 }

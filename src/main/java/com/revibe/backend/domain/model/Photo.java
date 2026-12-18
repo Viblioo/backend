@@ -111,6 +111,14 @@ public class Photo {
         this.status = PhotoStatus.DELETED;
     }
 
+    /** La quita un moderador de la app, aunque no esté en el plan. Solo se denuncian fotos de la galería. */
+    public void deleteByModerator() {
+        if (!isVisibleInGallery()) {
+            throw new PhotoNotFoundException();
+        }
+        this.status = PhotoStatus.DELETED;
+    }
+
     /** Sale en la galería (borrosa o nítida según la fase). */
     public boolean isVisibleInGallery() {
         return status == PhotoStatus.READY;

@@ -225,6 +225,20 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return pd;
     }
 
+    @ExceptionHandler(ParticipantNotFoundException.class)
+    public ProblemDetail handleParticipantNotFound(ParticipantNotFoundException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        pd.setTitle("No encontrado");
+        return pd;
+    }
+
+    @ExceptionHandler(RoleChangeNotAllowedException.class)
+    public ProblemDetail handleRoleChangeNotAllowed(RoleChangeNotAllowedException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
+        pd.setTitle("No se puede cambiar el rol");
+        return pd;
+    }
+
     @ExceptionHandler(NoPendingInvitationException.class)
     public ProblemDetail handleNoPendingInvitation(NoPendingInvitationException ex) {
         ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
@@ -398,6 +412,55 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     public ProblemDetail handleNotificationNotFound(NotificationNotFoundException ex) {
         ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
         pd.setTitle("Notificación no encontrada");
+        return pd;
+    }
+
+    @ExceptionHandler(ReportTargetNotFoundException.class)
+    public ProblemDetail handleReportTargetNotFound(ReportTargetNotFoundException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        pd.setTitle("No encontrado");
+        return pd;
+    }
+
+    @ExceptionHandler(CannotReportOwnContentException.class)
+    public ProblemDetail handleCannotReportOwnContent(CannotReportOwnContentException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+        pd.setTitle("Denuncia no válida");
+        return pd;
+    }
+
+    @ExceptionHandler(NotModeratorException.class)
+    public ProblemDetail handleNotModerator(NotModeratorException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
+        pd.setTitle("Sin permiso");
+        return pd;
+    }
+
+    @ExceptionHandler(CannotBanModeratorException.class)
+    public ProblemDetail handleCannotBanModerator(CannotBanModeratorException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
+        pd.setTitle("Sin permiso");
+        return pd;
+    }
+
+    @ExceptionHandler(UserNotBannedException.class)
+    public ProblemDetail handleUserNotBanned(UserNotBannedException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        pd.setTitle("No encontrado");
+        return pd;
+    }
+
+    @ExceptionHandler(ReportNotFoundException.class)
+    public ProblemDetail handleReportNotFound(ReportNotFoundException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        pd.setTitle("Denuncia no encontrada");
+        return pd;
+    }
+
+    @ExceptionHandler(ReportAlreadyResolvedException.class)
+    public ProblemDetail handleReportAlreadyResolved(ReportAlreadyResolvedException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        pd.setTitle("Denuncia ya resuelta");
         return pd;
     }
 
