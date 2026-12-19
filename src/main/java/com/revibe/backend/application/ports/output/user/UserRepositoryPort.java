@@ -61,4 +61,7 @@ public interface UserRepositoryPort {
 
     /** El usuario bloqueando su fila hasta el commit: para cambios que leen y luego escriben. */
     Optional<User> findByIdForUpdate(UUID id);
+
+    /** Cambia el email (ya verificado). Si ya es de otro lanza UserAlreadyExistsException (EMAIL). */
+    void updateEmail(UUID userId, String email, Instant verifiedAt);
 }

@@ -1,6 +1,9 @@
 package com.revibe.backend.infrastructure.adapters.input.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.verify;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -23,6 +26,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
@@ -34,7 +38,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
-/** Sesiones y 2FA (desactivar y respaldo) por HTTP contra BD y Redis reales. */
+/** Sesiones, cambio de email y 2FA (desactivar y respaldo) por HTTP contra BD y Redis reales. */
 class AccountIntegrationTest extends IntegrationTest {
 
     private static final String PASSWORD = "Secreta123!";
@@ -54,6 +58,7 @@ class AccountIntegrationTest extends IntegrationTest {
 
     private MockMvc mvc;
     private final List<UUID> createdUsers = new ArrayList<>();
+    private final List<String> emails = new ArrayList<>();
     private final String tag = "a" + UUID.randomUUID().toString().substring(0, 6);
 
     @BeforeEach
@@ -72,6 +77,7 @@ class AccountIntegrationTest extends IntegrationTest {
             jdbc.update("DELETE FROM graph_outbox WHERE payload::text LIKE ?", "%" + id + "%");
             jdbc.update("DELETE FROM users WHERE id = ?", id);
         });
+        emails.forEach(e -> limiter.reset(RateLimit.EMAIL_REQUESTS_PER_ADDRESS, "email-change:" + e));
     }
 
     @Test
@@ -101,6 +107,42 @@ class AccountIntegrationTest extends IntegrationTest {
         call(phone, delete("/api/v1/users/me/sessions")).andExpect(status().isNoContent());
         call(phone, get("/api/v1/users/me/sessions")).andExpect(jsonPath("$.length()").value(1));
         call(ana.token(), get("/api/v1/users/me")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void emailChangesOnlyWithTheCodeSentToTheNewAddress() throws Exception {
+        var ana = user("ana");
+        String newEmail = tag + "_nuevo@example.com";
+        emails.add(newEmail);
+
+        call(ana.token(), post("/api/v1/users/me/email").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"newEmail\":\"%s\",\"password\":\"mal\"}".formatted(newEmail)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.password").exists());
+
+        call(ana.token(), post("/api/v1/users/me/email").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"newEmail\":\"%s\",\"password\":\"%s\"}".formatted(newEmail.toUpperCase(), PASSWORD)))
+                .andExpect(status().isAccepted());
+        var code = ArgumentCaptor.forClass(String.class);
+        verify(emailSender, timeout(5000)).sendEmailChangeCode(eq(newEmail), code.capture());
+
+        call(ana.token(), get("/api/v1/users/me")).andExpect(jsonPath("$.email").value(ana.email()));
+        call(ana.token(), post("/api/v1/users/me/email/confirm").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"code\":\"%s\"}".formatted(otherCode(code.getValue()))))
+                .andExpect(status().isBadRequest());
+        call(ana.token(), post("/api/v1/users/me/email/confirm").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"code\":\"%s\"}".formatted(code.getValue())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value(newEmail));
+
+        call(ana.token(), get("/api/v1/users/me")).andExpect(jsonPath("$.email").value(newEmail));
+        verify(emailSender, timeout(5000)).sendEmailChanged(eq(ana.email()), eq(newEmail));
+
+        // Un email que ya es de otro: 409
+        var luis = user("luis");
+        call(luis.token(), post("/api/v1/users/me/email").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"newEmail\":\"%s\",\"password\":\"%s\"}".formatted(newEmail, PASSWORD)))
+                .andExpect(status().isConflict());
     }
 
     @Test
@@ -179,5 +221,9 @@ class AccountIntegrationTest extends IntegrationTest {
 
     private ResultActions call(String token, MockHttpServletRequestBuilder request) throws Exception {
         return mvc.perform(request.header(HttpHeaders.AUTHORIZATION, "Bearer " + token));
+    }
+
+    private static String otherCode(String code) {
+        return "%06d".formatted((Integer.parseInt(code) + 1) % 1_000_000);
     }
 }

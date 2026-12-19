@@ -91,4 +91,11 @@ public interface UserJpaRepository extends JpaRepository<UserEntity, UUID> {
     @Query("select u from UserEntity u where u.id = :id")
     Optional<UserEntity> findByIdForUpdate(@Param("id")
     UUID id);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = "UPDATE users SET email = :email, email_verified_at = :verifiedAt WHERE id = :id", nativeQuery = true)
+    int updateEmail(@Param("id")
+    UUID id, @Param("email")
+    String email, @Param("verifiedAt")
+    Instant verifiedAt);
 }
