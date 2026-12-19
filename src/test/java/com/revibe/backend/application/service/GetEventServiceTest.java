@@ -148,6 +148,15 @@ class GetEventServiceTest {
     }
 
     @Test
+    void removedUserNoLongerSeesAPrivateEvent() {
+        givenEvent(EventVisibility.PRIVATE, EventStatus.ACTIVE, null);
+        givenRow(ParticipantStatus.REMOVED);
+
+        assertThatThrownBy(() -> service.get(new GetEventQuery(eventId, userId)))
+                .isInstanceOf(EventNotFoundException.class);
+    }
+
+    @Test
     void cancelledEventIsStillVisible() {
         givenEvent(EventVisibility.PUBLIC, EventStatus.CANCELLED, null);
 

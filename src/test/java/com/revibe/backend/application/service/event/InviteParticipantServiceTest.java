@@ -112,6 +112,25 @@ class InviteParticipantServiceTest {
     }
 
     @Test
+    void onlyAnOrganizerBringsBackSomeoneWhoWasRemoved() {
+        givenEvent(EventVisibility.PUBLIC, EventStatus.ACTIVE, NOW.plusSeconds(3600));
+        UUID memberId = UUID.randomUUID();
+        givenInviter(memberId, ParticipantRole.MEMBER);
+        givenInviter(ownerId, ParticipantRole.OWNER);
+        givenActive(friendId);
+        when(socialGraph.areFriends(any(), any())).thenReturn(true);
+        var row = new EventParticipant(eventId, friendId, ParticipantRole.MEMBER, ParticipantStatus.REMOVED, null,
+                null, null, NOW, NOW);
+        when(participantRepository.findByEventAndUser(eventId, friendId)).thenReturn(Optional.of(row));
+
+        assertThat(service.invite(new InviteParticipantCommand(eventId, memberId, Set.of(friendId))).skipped())
+                .containsExactly(new SkippedInvite(friendId, InviteSkipReason.REMOVED));
+        assertThat(service.invite(new InviteParticipantCommand(eventId, ownerId, Set.of(friendId))).invited())
+                .containsExactly(friendId);
+        assertThat(row.getStatus()).isEqualTo(ParticipantStatus.INVITED);
+    }
+
+    @Test
     void reportsWhyEachUserWasSkipped() {
         givenEvent(EventVisibility.PUBLIC, EventStatus.ACTIVE, NOW.plusSeconds(3600));
         givenInviter(ownerId, ParticipantRole.OWNER);

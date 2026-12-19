@@ -46,6 +46,7 @@ public class JoinEventService implements JoinEventUseCase {
         EventParticipant existing = participantRepository.findByEventAndUser(event.getId(), userId).orElse(null);
 
         ensureVisibleTo(event, userId, existing);
+        ensureNotRemoved(existing);
         ensureJoinable(event);
         ensureNotAlreadyIn(existing);
         ensureAllowedByVisibility(event, userId, existing);
@@ -68,14 +69,22 @@ public class JoinEventService implements JoinEventUseCase {
         return new JoinEventResult(saved.getEventId(), saved.getUserId(), saved.getStatus());
     }
 
-    /** Bloqueo con el owner, o privado sin relación previa: 404, para él el evento no existe. */
+    /** Bloqueo con el owner, o privado sin relación previa o expulsado: 404, para él el evento no existe. */
     private void ensureVisibleTo(Event event, UUID userId, @Nullable
     EventParticipant existing) {
         if (socialGraph.isBlockedEitherWay(event.getOwnerId(), userId)) {
             throw new EventNotFoundException();
         }
-        if (event.getVisibility() == EventVisibility.PRIVATE && existing == null) {
+        if (event.getVisibility() == EventVisibility.PRIVATE && (existing == null || existing.isRemoved())) {
             throw new EventNotFoundException();
+        }
+    }
+
+    /** Un expulsado solo vuelve si un organizador le invita otra vez (y entonces ya está INVITED). */
+    private void ensureNotRemoved(@Nullable
+    EventParticipant existing) {
+        if (existing != null && existing.isRemoved()) {
+            throw EventNotJoinableException.removed();
         }
     }
 

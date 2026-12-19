@@ -50,7 +50,7 @@ public class GetEventService implements GetEventUseCase {
      * <li>El owner siempre lo ve.</li>
      * <li>Bloqueo con el owner en cualquier sentido: nadie más lo ve, sea cual sea la visibilidad.</li>
      * <li>PUBLIC: cualquiera.</li>
-     * <li>FRIENDS: amigos del owner o quien ya tiene relación con el evento (invitado, participante...).</li>
+     * <li>FRIENDS: amigos del owner o quien ya tiene relación con el evento (invitado, participante...), salvo expulsados.</li>
      * <li>PRIVATE: solo quien tiene relación con el evento, como en join.</li>
      * </ul>
      * Los eventos cancelados se siguen viendo: el status de la respuesta dice que están cancelados.
@@ -62,8 +62,8 @@ public class GetEventService implements GetEventUseCase {
         if (socialGraph.isBlockedEitherWay(event.getOwnerId(), userId)) {
             throw new EventNotFoundException();
         }
-        // Tiene fila en event_participant, con el estado que sea (invited, accepted, left...)
-        boolean hasRelation = viewer.isPresent();
+        // Tiene fila en event_participant, con el estado que sea (invited, accepted, left...) menos expulsado
+        boolean hasRelation = viewer.isPresent() && !viewer.get().isRemoved();
         boolean visible = switch (event.getVisibility()) {
             case PUBLIC -> true;
             case FRIENDS -> socialGraph.areFriends(event.getOwnerId(), userId) || hasRelation;

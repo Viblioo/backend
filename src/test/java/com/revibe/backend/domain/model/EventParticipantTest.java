@@ -4,9 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.revibe.backend.domain.exception.AlreadyParticipantException;
+import com.revibe.backend.domain.exception.EventNotJoinableException;
 import com.revibe.backend.domain.exception.NoPendingInvitationException;
 import com.revibe.backend.domain.exception.NotParticipantException;
+import com.revibe.backend.domain.exception.ParticipantNotFoundException;
 import com.revibe.backend.domain.exception.ParticipantNotRemovableException;
+import com.revibe.backend.domain.exception.RoleChangeNotAllowedException;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -19,8 +22,8 @@ class EventParticipantTest {
     private final UUID eventId = UUID.randomUUID();
 
     @ParameterizedTest
-    @EnumSource(value = ParticipantStatus.class, names = {"LEFT", "DECLINED"})
-    void reinviteBringsBackSomeoneWhoLeftOrDeclined(ParticipantStatus status) {
+    @EnumSource(value = ParticipantStatus.class, names = {"LEFT", "DECLINED", "REMOVED"})
+    void reinviteBringsBackSomeoneWhoIsOut(ParticipantStatus status) {
         UUID inviter = UUID.randomUUID();
         var p = participant(ParticipantRole.MEMBER, status);
 
@@ -48,11 +51,21 @@ class EventParticipantTest {
         assertThatThrownBy(() -> accepted.decline(NOW)).isInstanceOf(NoPendingInvitationException.class);
     }
 
-    @ParameterizedTest
-    @EnumSource(value = ParticipantStatus.class, names = {"ACCEPTED", "INVITED"})
-    void ownerRemovesAMemberOrCancelsAnInvitation(ParticipantStatus status) {
+    @Test
+    void ownerRemovesAMemberWhoCannotComeBackAlone() {
         var owner = participant(ParticipantRole.OWNER, ParticipantStatus.ACCEPTED);
-        var target = participant(ParticipantRole.MEMBER, status);
+        var target = participant(ParticipantRole.MEMBER, ParticipantStatus.ACCEPTED);
+
+        target.removeBy(owner, NOW);
+
+        assertThat(target.getStatus()).isEqualTo(ParticipantStatus.REMOVED);
+        assertThatThrownBy(() -> target.join(NOW)).isInstanceOf(EventNotJoinableException.class);
+    }
+
+    @Test
+    void cancellingAnInvitationIsNotAnExpulsion() {
+        var owner = participant(ParticipantRole.OWNER, ParticipantStatus.ACCEPTED);
+        var target = participant(ParticipantRole.MEMBER, ParticipantStatus.INVITED);
 
         target.removeBy(owner, NOW);
 
@@ -103,7 +116,8 @@ class EventParticipantTest {
 
         var owner = participant(ParticipantRole.OWNER, ParticipantStatus.ACCEPTED);
         otherAdmin.removeBy(owner, NOW);
-        assertThat(otherAdmin.getStatus()).isEqualTo(ParticipantStatus.LEFT);
+        assertThat(otherAdmin.getStatus()).isEqualTo(ParticipantStatus.REMOVED);
+        assertThat(otherAdmin.getRole()).isEqualTo(ParticipantRole.MEMBER); // si vuelve, vuelve sin ser admin
     }
 
     @Test
@@ -112,6 +126,72 @@ class EventParticipantTest {
         var target = participant(ParticipantRole.MEMBER, ParticipantStatus.LEFT);
 
         assertThatThrownBy(() -> target.removeBy(owner, NOW)).isInstanceOf(NotParticipantException.class);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ParticipantRole.class, names = {"OWNER", "ADMIN"})
+    void organizersPromoteAMember(ParticipantRole actorRole) {
+        var actor = participant(actorRole, ParticipantStatus.ACCEPTED);
+        var target = participant(ParticipantRole.MEMBER, ParticipantStatus.ACCEPTED);
+
+        assertThat(target.changeRoleBy(actor, ParticipantRole.ADMIN, NOW)).isTrue();
+        assertThat(target.getRole()).isEqualTo(ParticipantRole.ADMIN);
+        assertThat(target.changeRoleBy(actor, ParticipantRole.ADMIN, NOW)).isFalse(); // ya lo era
+    }
+
+    @Test
+    void aMemberCannotPromoteAnyone() {
+        var member = participant(ParticipantRole.MEMBER, ParticipantStatus.ACCEPTED);
+        var target = participant(ParticipantRole.MEMBER, ParticipantStatus.ACCEPTED);
+
+        assertThatThrownBy(() -> target.changeRoleBy(member, ParticipantRole.ADMIN, NOW))
+                .isInstanceOf(RoleChangeNotAllowedException.class);
+    }
+
+    @Test
+    void onlyTheOwnerDemotesAnAdmin() {
+        var admin = participant(ParticipantRole.ADMIN, ParticipantStatus.ACCEPTED);
+        var otherAdmin = participant(ParticipantRole.ADMIN, ParticipantStatus.ACCEPTED);
+        assertThatThrownBy(() -> otherAdmin.changeRoleBy(admin, ParticipantRole.MEMBER, NOW))
+                .isInstanceOf(RoleChangeNotAllowedException.class);
+
+        var owner = participant(ParticipantRole.OWNER, ParticipantStatus.ACCEPTED);
+        assertThat(otherAdmin.changeRoleBy(owner, ParticipantRole.MEMBER, NOW)).isTrue();
+        assertThat(otherAdmin.getRole()).isEqualTo(ParticipantRole.MEMBER);
+    }
+
+    @Test
+    void theOwnerRoleNeverMoves() {
+        var owner = participant(ParticipantRole.OWNER, ParticipantStatus.ACCEPTED);
+        var admin = participant(ParticipantRole.ADMIN, ParticipantStatus.ACCEPTED);
+
+        assertThatThrownBy(() -> owner.changeRoleBy(admin, ParticipantRole.ADMIN, NOW))
+                .isInstanceOf(RoleChangeNotAllowedException.class);
+        assertThatThrownBy(() -> owner.changeRoleBy(owner, ParticipantRole.MEMBER, NOW))
+                .isInstanceOf(RoleChangeNotAllowedException.class);
+        assertThatThrownBy(() -> admin.changeRoleBy(owner, ParticipantRole.OWNER, NOW))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ParticipantStatus.class, names = "ACCEPTED", mode = EnumSource.Mode.EXCLUDE)
+    void onlyAcceptedParticipantsCanBeAdmins(ParticipantStatus status) {
+        var owner = participant(ParticipantRole.OWNER, ParticipantStatus.ACCEPTED);
+        var target = participant(ParticipantRole.MEMBER, status);
+
+        assertThatThrownBy(() -> target.changeRoleBy(owner, ParticipantRole.ADMIN, NOW))
+                .isInstanceOf(ParticipantNotFoundException.class);
+    }
+
+    @Test
+    void anAdminWhoLeavesComesBackAsAMember() {
+        var admin = participant(ParticipantRole.ADMIN, ParticipantStatus.ACCEPTED);
+
+        admin.leave(NOW);
+        admin.join(NOW);
+
+        assertThat(admin.getStatus()).isEqualTo(ParticipantStatus.ACCEPTED);
+        assertThat(admin.getRole()).isEqualTo(ParticipantRole.MEMBER);
     }
 
     private EventParticipant participant(ParticipantRole role, ParticipantStatus status) {

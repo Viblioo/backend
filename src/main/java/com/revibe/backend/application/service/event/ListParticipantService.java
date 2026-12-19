@@ -56,7 +56,7 @@ public class ListParticipantService implements ListParticipantUseCase {
                 yield true;
             }
             // El controller ya lo filtra: esto es por si alguien llama al servicio desde otro sitio
-            case DECLINED, LEFT -> throw new IllegalArgumentException(
+            case DECLINED, LEFT, REMOVED -> throw new IllegalArgumentException(
                     "Solo se pueden listar participantes accepted, invited o requested");
         };
 

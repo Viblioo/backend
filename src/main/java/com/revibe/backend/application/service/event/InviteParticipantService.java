@@ -78,7 +78,7 @@ public class InviteParticipantService implements InviteParticipantUseCase {
         List<SkippedInvite> skipped = new ArrayList<>();
         for (UUID userId : command.userIds()) {
             Optional<EventParticipant> existing = participantRepository.findByEventAndUser(event.getId(), userId);
-            InviteSkipReason reason = skipReason(event, inviterId, userId, activeIds, existing.orElse(null));
+            InviteSkipReason reason = skipReason(event, inviter, userId, activeIds, existing.orElse(null));
             if (reason != null) {
                 skipped.add(new SkippedInvite(userId, reason));
                 continue;
@@ -86,7 +86,7 @@ public class InviteParticipantService implements InviteParticipantUseCase {
             EventParticipant participant;
             if (existing.isPresent()) {
                 participant = existing.get();
-                participant.reinvite(inviterId, now); // LEFT / DECLINED -> INVITED, misma fila
+                participant.reinvite(inviterId, now); // LEFT / DECLINED / REMOVED -> INVITED, misma fila
             } else {
                 participant = EventParticipant.invited(event.getId(), userId, inviterId);
             }
@@ -115,9 +115,10 @@ public class InviteParticipantService implements InviteParticipantUseCase {
      * (con quien invita o con el owner), para no revelar bloqueos.
      */
     @Nullable
-    private InviteSkipReason skipReason(Event event, UUID inviterId, UUID userId, Set<UUID> activeIds,
+    private InviteSkipReason skipReason(Event event, EventParticipant inviter, UUID userId, Set<UUID> activeIds,
             @Nullable
             EventParticipant existing) {
+        UUID inviterId = inviter.getUserId();
         if (userId.equals(inviterId)) {
             return InviteSkipReason.SELF;
         }
@@ -138,6 +139,9 @@ public class InviteParticipantService implements InviteParticipantUseCase {
         if (existing.getStatus() == ParticipantStatus.INVITED) {
             return InviteSkipReason.ALREADY_INVITED;
         }
-        return null; // LEFT o DECLINED: se vuelve a invitar
+        if (existing.isRemoved() && !inviter.isOrganizer()) {
+            return InviteSkipReason.REMOVED;
+        }
+        return null; // LEFT, DECLINED o REMOVED: se vuelve a invitar
     }
 }

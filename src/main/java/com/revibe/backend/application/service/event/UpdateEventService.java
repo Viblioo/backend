@@ -13,6 +13,7 @@ import com.revibe.backend.domain.exception.EventNotFoundException;
 import com.revibe.backend.domain.exception.InvalidEventDataException;
 import com.revibe.backend.domain.exception.NotEventOrganizerException;
 import com.revibe.backend.domain.model.Event;
+import com.revibe.backend.domain.model.EventParticipant;
 import com.revibe.backend.domain.model.EventStatus;
 import com.revibe.backend.domain.model.EventVisibility;
 import com.revibe.backend.domain.model.OutboxEvent;
@@ -21,6 +22,7 @@ import com.revibe.backend.domain.model.StorageKeys;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Locale;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -78,9 +80,9 @@ public class UpdateEventService implements UpdateEventUseCase {
         return new UpdateEventResult(saved, coverUrl);
     }
 
-    /** Solo el owner edita. Si no es owner y el evento no es público, 404 para no revelar que existe. */
+    /** Editan el owner y los admins. A los demás, si el evento no es público, 404 para no revelar que existe. */
     private void ensureCanEdit(Event event, UpdateEventCommand command, Instant now) {
-        if (!event.getOwnerId().equals(command.userId())) {
+        if (!canEdit(event, command.userId())) {
             if (event.getVisibility() != EventVisibility.PUBLIC) {
                 throw new EventNotFoundException();
             }
@@ -92,6 +94,14 @@ public class UpdateEventService implements UpdateEventUseCase {
         if (!event.getEndsAt().isAfter(now)) {
             throw EventNotEditableException.finished();
         }
+    }
+
+    private boolean canEdit(Event event, UUID userId) {
+        return event.getOwnerId().equals(userId)
+                || participantRepository.findByEventAndUser(event.getId(), userId)
+                        .filter(EventParticipant::isAccepted)
+                        .filter(EventParticipant::isOrganizer)
+                        .isPresent();
     }
 
     /**
