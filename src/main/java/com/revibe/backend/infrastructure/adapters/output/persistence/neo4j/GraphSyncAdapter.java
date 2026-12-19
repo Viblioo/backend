@@ -163,6 +163,7 @@ public class GraphSyncAdapter implements GraphSyncPort {
             case FOLLOW_ADDED, FOLLOW_REMOVED -> applyFollow(event);
             case FRIEND_ADDED, FRIEND_REMOVED -> applyFriendship(event);
             case USER_BLOCKED, USER_UNBLOCKED -> applyBlock(event);
+            case USER_DELETED -> applyUserDeleted(event);
         };
     }
 
@@ -199,6 +200,19 @@ public class GraphSyncAdapter implements GraphSyncPort {
             throw new IllegalArgumentException("Payload sin userId en el evento " + event.getId());
         }
         neo4j(() -> neo4j.query("MERGE (:User {id: $id})").bind(payload.userId().toString()).to("id").run());
+        return true;
+    }
+
+    /** Cuenta borrada: fuera su nodo y todas sus relaciones. DETACH DELETE de algo que no existe no hace nada. */
+    private boolean applyUserDeleted(OutboxEvent event) {
+        var payload = JSON.readValue(event.getPayload(), UserPayload.class);
+        if (payload.userId() == null) {
+            throw new IllegalArgumentException("Payload sin userId en el evento " + event.getId());
+        }
+        neo4j(() -> neo4j.query("MATCH (u:User {id: $id}) DETACH DELETE u")
+                .bind(payload.userId().toString())
+                .to("id")
+                .run());
         return true;
     }
 

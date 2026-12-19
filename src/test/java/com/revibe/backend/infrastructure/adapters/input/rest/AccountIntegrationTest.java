@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -38,7 +39,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
-/** Sesiones, cambio de email y 2FA (desactivar y respaldo) por HTTP contra BD y Redis reales. */
+/** Sesiones, cambio de email, 2FA (desactivar y respaldo) y borrado de cuenta por HTTP contra BD y Redis reales. */
 class AccountIntegrationTest extends IntegrationTest {
 
     private static final String PASSWORD = "Secreta123!";
@@ -189,6 +190,43 @@ class AccountIntegrationTest extends IntegrationTest {
         call(ana.token(), get("/api/v1/users/me/2fa")).andExpect(jsonPath("$.enabled").value(false));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM user_2fa_backup_code WHERE user_id = ?", Integer.class,
                 ana.id())).isZero();
+    }
+
+    @Test
+    void deletingTheAccountAnonymizesItAndClosesEverySession() throws Exception {
+        var ana = user("ana");
+        var luis = user("luis");
+        call(luis.token(), post("/api/v1/users/{id}/follow", ana.id())).andExpect(status().isOk());
+        jdbc.update("UPDATE users SET bio = 'secreto' WHERE id = ?", ana.id());
+        String otherSession = login(ana, "Tablet");
+
+        call(ana.token(), delete("/api/v1/users/me").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"password\":\"malmal\"}"))
+                .andExpect(status().isBadRequest());
+        call(ana.token(), delete("/api/v1/users/me").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"password\":\"%s\"}".formatted(PASSWORD)))
+                .andExpect(status().isNoContent());
+
+        call(ana.token(), get("/api/v1/users/me")).andExpect(status().isUnauthorized());
+        call(otherSession, get("/api/v1/users/me")).andExpect(status().isUnauthorized());
+        call(luis.token(), get("/api/v1/users/{id}", ana.id())).andExpect(status().isNotFound());
+
+        Map<String, Object> row = jdbc.queryForMap("SELECT * FROM users WHERE id = ?", ana.id());
+        assertThat(row.get("status")).isEqualTo("deleted");
+        assertThat(row.get("bio")).isNull();
+        assertThat(row.get("email").toString()).endsWith("@deleted.invalid");
+        assertThat(row.get("username").toString()).startsWith("deleted_");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM follow WHERE followed_id = ?", Integer.class, ana.id()))
+                .isZero();
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM graph_outbox WHERE event_type = 'USER_DELETED' AND payload->>'userId' = ?",
+                Integer.class, ana.id().toString())).isEqualTo(1);
+
+        // El username y el email quedan libres
+        call(luis.token(), patch("/api/v1/users/me")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"username\":\"%s\"}".formatted(ana.username())))
+                .andExpect(status().isOk());
     }
 
     private record TestUser(UUID id, String username, String email, String token) {
