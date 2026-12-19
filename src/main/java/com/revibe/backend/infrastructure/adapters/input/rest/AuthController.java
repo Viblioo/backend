@@ -112,7 +112,8 @@ public class AuthController {
     public ResponseEntity<Object> login(@Valid @RequestBody
     LoginRequest request, HttpServletRequest http) {
         var outcome = loginUseCase
-                .login(new LoginCommand(request.username(), request.password(), ClientIp.of(http)));
+                .login(new LoginCommand(request.username(), request.password(), ClientIp.of(http),
+                        ClientIp.deviceName(http)));
         return switch (outcome) {
             case LoginResult session -> ResponseEntity.ok(LoginResponse.from(session));
             case TwoFactorChallenge challenge -> ResponseEntity.accepted()
@@ -133,7 +134,8 @@ public class AuthController {
     public LoginResponse loginWithTwoFactor(@Valid @RequestBody
     TwoFactorLoginRequest request, HttpServletRequest http) {
         var result = loginUseCase.loginWithTwoFactor(
-                new TwoFactorLoginCommand(request.challengeToken(), request.code(), ClientIp.of(http)));
+                new TwoFactorLoginCommand(request.challengeToken(), request.code(), ClientIp.of(http),
+                        ClientIp.deviceName(http)));
         return LoginResponse.from(result);
     }
 
