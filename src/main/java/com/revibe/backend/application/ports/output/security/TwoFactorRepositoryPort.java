@@ -11,4 +11,7 @@ public interface TwoFactorRepositoryPort {
 
     /** Inserta o sustituye la fila del usuario. */
     void save(TwoFactor twoFactor);
+
+    /** Quita la 2FA del usuario (desactivarla o borrar la cuenta). Sin fila no hace nada. */
+    void delete(UUID userId);
 }

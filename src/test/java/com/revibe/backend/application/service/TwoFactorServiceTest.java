@@ -9,10 +9,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.revibe.backend.application.ports.output.security.PasswordHasherPort;
 import com.revibe.backend.application.ports.output.security.RateLimiterPort;
 import com.revibe.backend.application.ports.output.security.TotpPort;
 import com.revibe.backend.application.ports.output.security.TwoFactorRepositoryPort;
 import com.revibe.backend.application.ports.output.user.UserRepositoryPort;
+import com.revibe.backend.application.service.auth.BackupCodes;
 import com.revibe.backend.application.service.auth.TwoFactorCodeChecker;
 import com.revibe.backend.application.service.auth.TwoFactorService;
 import com.revibe.backend.domain.exception.InvalidTwoFactorStateException;
@@ -25,6 +27,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -48,13 +51,17 @@ class TwoFactorServiceTest {
     private TwoFactorCodeChecker codeChecker;
     @Mock
     private RateLimiterPort limiter;
+    @Mock
+    private BackupCodes backupCodes;
+    @Mock
+    private PasswordHasherPort passwordHasher;
 
     private TwoFactorService service;
     private final com.revibe.backend.domain.model.User user = TestUsers.user(UserStatus.ACTIVE);
 
     @BeforeEach
     void setUp() {
-        service = new TwoFactorService(users, twoFactors, totp, codeChecker, limiter,
+        service = new TwoFactorService(users, twoFactors, totp, codeChecker, backupCodes, passwordHasher, limiter,
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
@@ -85,7 +92,9 @@ class TwoFactorServiceTest {
         when(twoFactors.findByUserId(user.getId())).thenReturn(Optional.of(new TwoFactor(user.getId(), SECRET, null)));
         when(codeChecker.matches(user.getId(), SECRET, "123456")).thenReturn(true);
 
-        service.enable(user.getId(), "123456");
+        when(backupCodes.regenerate(user.getId())).thenReturn(List.of("abcde-fghjk"));
+
+        assertThat(service.enable(user.getId(), "123456")).containsExactly("abcde-fghjk");
 
         verify(twoFactors).save(new TwoFactor(user.getId(), SECRET, NOW));
         verify(limiter).reset(TWO_FACTOR_FAILURES_PER_USER, user.getId().toString());
@@ -122,5 +131,61 @@ class TwoFactorServiceTest {
 
         assertThatThrownBy(() -> service.enable(user.getId(), "123456")).isInstanceOf(TooManyRequestsException.class);
         verifyNoInteractions(codeChecker);
+    }
+
+    @Test
+    void disableNeedsPasswordAndCodeOrBackupCode() {
+        when(users.findById(user.getId())).thenReturn(Optional.of(user));
+        when(twoFactors.findByUserId(user.getId())).thenReturn(Optional.of(new TwoFactor(user.getId(), SECRET, NOW)));
+        when(passwordHasher.matches("bien", user.getPasswordHash())).thenReturn(true);
+        when(codeChecker.matchesCodeOrBackup(user.getId(), SECRET, "abcde-fghjk")).thenReturn(true);
+
+        service.disable(user.getId(), "bien", "abcde-fghjk");
+
+        verify(twoFactors).delete(user.getId());
+        verify(backupCodes).deleteAll(user.getId());
+    }
+
+    @Test
+    void disableWithWrongPasswordChangesNothing() {
+        when(users.findById(user.getId())).thenReturn(Optional.of(user));
+        when(twoFactors.findByUserId(user.getId())).thenReturn(Optional.of(new TwoFactor(user.getId(), SECRET, NOW)));
+        when(passwordHasher.matches("mal", user.getPasswordHash())).thenReturn(false);
+
+        assertThatThrownBy(() -> service.disable(user.getId(), "mal", "123456"))
+                .isInstanceOf(InvalidUserDataException.class)
+                .extracting("field")
+                .isEqualTo("password");
+        verify(twoFactors, never()).delete(any());
+        verifyNoInteractions(codeChecker);
+    }
+
+    @Test
+    void disableWhenNotEnabledIsAConflict() {
+        when(users.findById(user.getId())).thenReturn(Optional.of(user));
+        when(twoFactors.findByUserId(user.getId())).thenReturn(Optional.of(new TwoFactor(user.getId(), SECRET, null)));
+
+        assertThatThrownBy(() -> service.disable(user.getId(), "bien", "123456"))
+                .isInstanceOf(InvalidTwoFactorStateException.class);
+    }
+
+    @Test
+    void regenerateBackupCodesOnlyAcceptsAppCode() {
+        when(twoFactors.findByUserId(user.getId())).thenReturn(Optional.of(new TwoFactor(user.getId(), SECRET, NOW)));
+        when(codeChecker.matches(user.getId(), SECRET, "123456")).thenReturn(true);
+        when(backupCodes.regenerate(user.getId())).thenReturn(List.of("a", "b"));
+
+        assertThat(service.regenerateBackupCodes(user.getId(), "123456")).hasSize(2);
+        verify(codeChecker, never()).matchesCodeOrBackup(any(), any(), any());
+    }
+
+    @Test
+    void statusCountsRemainingBackupCodes() {
+        when(twoFactors.findByUserId(user.getId())).thenReturn(Optional.of(new TwoFactor(user.getId(), SECRET, NOW)));
+        when(backupCodes.remaining(user.getId())).thenReturn(7);
+
+        var status = service.status(user.getId());
+        assertThat(status.enabled()).isTrue();
+        assertThat(status.backupCodesRemaining()).isEqualTo(7);
     }
 }

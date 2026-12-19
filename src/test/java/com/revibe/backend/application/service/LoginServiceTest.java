@@ -252,7 +252,7 @@ class LoginServiceTest {
         var user = TestUsers.user(UserStatus.ACTIVE);
         when(challenges.find("challenge-1")).thenReturn(Optional.of(user.getId()));
         when(twoFactors.findByUserId(user.getId())).thenReturn(Optional.of(enabled(user.getId())));
-        when(codeChecker.matches(user.getId(), SECRET, "123456")).thenReturn(true);
+        when(codeChecker.matchesCodeOrBackup(user.getId(), SECRET, "123456")).thenReturn(true);
         when(users.findById(user.getId())).thenReturn(Optional.of(user));
         when(sessions.create(eq(user.getId()), any())).thenReturn("token-123");
 
@@ -268,7 +268,7 @@ class LoginServiceTest {
         var user = TestUsers.user(UserStatus.ACTIVE);
         when(challenges.find("challenge-1")).thenReturn(Optional.of(user.getId()));
         when(twoFactors.findByUserId(user.getId())).thenReturn(Optional.of(enabled(user.getId())));
-        when(codeChecker.matches(user.getId(), SECRET, "000000")).thenReturn(false);
+        when(codeChecker.matchesCodeOrBackup(user.getId(), SECRET, "000000")).thenReturn(false);
 
         assertThatThrownBy(
                 () -> service.loginWithTwoFactor(new TwoFactorLoginCommand("challenge-1", "000000", IP)))
@@ -310,7 +310,7 @@ class LoginServiceTest {
         var user = TestUsers.user(UserStatus.SUSPENDED);
         when(challenges.find("challenge-1")).thenReturn(Optional.of(user.getId()));
         when(twoFactors.findByUserId(user.getId())).thenReturn(Optional.of(enabled(user.getId())));
-        when(codeChecker.matches(user.getId(), SECRET, "123456")).thenReturn(true);
+        when(codeChecker.matchesCodeOrBackup(user.getId(), SECRET, "123456")).thenReturn(true);
         when(users.findById(user.getId())).thenReturn(Optional.of(user));
 
         assertThatThrownBy(

@@ -98,7 +98,7 @@ public class LoginService implements LoginUseCase {
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional
     public LoginResult loginWithTwoFactor(TwoFactorLoginCommand command) {
         checkNotBlocked(rateLimiter, RateLimit.LOGIN_FAILURES_PER_IP, command.clientIp());
 
@@ -113,7 +113,7 @@ public class LoginService implements LoginUseCase {
 
         // Si la 2FA desaparece entre los dos pasos no se puede comprobar el código: hay que volver a empezar
         Optional<TwoFactor> twoFactor = twoFactors.findByUserId(userId).filter(TwoFactor::isEnabled);
-        if (twoFactor.isEmpty() || !codeChecker.matches(userId, twoFactor.get().secret(), command.code())) {
+        if (twoFactor.isEmpty() || !codeChecker.matchesCodeOrBackup(userId, twoFactor.get().secret(), command.code())) {
             rateLimiter.recordFailure(RateLimit.TWO_FACTOR_FAILURES_PER_USER, limitKey);
             rateLimiter.recordFailure(RateLimit.LOGIN_FAILURES_PER_IP, command.clientIp());
             throw new InvalidTwoFactorCodeException();

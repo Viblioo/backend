@@ -14,4 +14,8 @@ public class InvalidTwoFactorStateException extends RuntimeException {
     public static InvalidTwoFactorStateException setupNotStarted() {
         return new InvalidTwoFactorStateException("Primero hay que generar el secreto (POST /users/me/2fa/setup)");
     }
+
+    public static InvalidTwoFactorStateException notEnabled() {
+        return new InvalidTwoFactorStateException("La verificación en dos pasos no está activada");
+    }
 }

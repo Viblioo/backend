@@ -11,7 +11,7 @@ public record TwoFactorLoginRequest(
         @Schema(description = "challengeToken de la respuesta 202 del login", requiredMode = Schema.RequiredMode.REQUIRED) @NotBlank @Size(max = 100)
         String challengeToken,
 
-        @Schema(description = "Código de 6 cifras de la app de autenticación", example = "123456", requiredMode = Schema.RequiredMode.REQUIRED) @NotBlank @Pattern(regexp = "\\d{6}", message = "Tiene que ser de 6 cifras")
+        @Schema(description = "Código de 6 cifras de la app de autenticación, o un código de respaldo (xxxxx-xxxxx)", example = "123456", requiredMode = Schema.RequiredMode.REQUIRED) @NotBlank @Pattern(regexp = "\\d{6}|[A-Za-z0-9]{5}-?[A-Za-z0-9]{5}", message = "Tiene que ser de 6 cifras o un código de respaldo")
         String code) {
 
     @Override

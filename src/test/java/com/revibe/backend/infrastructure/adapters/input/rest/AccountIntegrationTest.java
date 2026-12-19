@@ -13,7 +13,9 @@ import com.revibe.backend.application.ports.output.security.PasswordHasherPort;
 import com.revibe.backend.application.ports.output.security.RateLimit;
 import com.revibe.backend.application.ports.output.security.RateLimiterPort;
 import com.revibe.backend.application.ports.output.security.SessionPort;
+import com.revibe.backend.infrastructure.adapters.output.security.TotpAdapter;
 import com.revibe.backend.support.IntegrationTest;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -32,7 +34,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
-/** Sesiones activas por HTTP contra BD y Redis reales. */
+/** Sesiones y 2FA (desactivar y respaldo) por HTTP contra BD y Redis reales. */
 class AccountIntegrationTest extends IntegrationTest {
 
     private static final String PASSWORD = "Secreta123!";
@@ -47,6 +49,8 @@ class AccountIntegrationTest extends IntegrationTest {
     private RateLimiterPort limiter;
     @Autowired
     private JdbcTemplate jdbc;
+    @Autowired
+    private TotpAdapter totp;
 
     private MockMvc mvc;
     private final List<UUID> createdUsers = new ArrayList<>();
@@ -97,6 +101,52 @@ class AccountIntegrationTest extends IntegrationTest {
         call(phone, delete("/api/v1/users/me/sessions")).andExpect(status().isNoContent());
         call(phone, get("/api/v1/users/me/sessions")).andExpect(jsonPath("$.length()").value(1));
         call(ana.token(), get("/api/v1/users/me")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void twoFactorCanBeDisabledWithABackupCodeAndCodesAreSingleUse() throws Exception {
+        var ana = user("ana");
+        String secret = JsonPath.read(call(ana.token(), post("/api/v1/users/me/2fa/setup"))
+                .andReturn()
+                .getResponse()
+                .getContentAsString(), "$.secret");
+        String codesJson = call(ana.token(), post("/api/v1/users/me/2fa/enable")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"code\":\"%s\"}".formatted(totp.codeAt(secret, Instant.now()))))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        List<String> codes = JsonPath.read(codesJson, "$.backupCodes");
+        assertThat(codes).hasSize(10).allMatch(c -> c.matches("[a-z2-9]{5}-[a-z2-9]{5}"));
+
+        call(ana.token(), get("/api/v1/users/me/2fa")).andExpect(jsonPath("$.enabled").value(true))
+                .andExpect(jsonPath("$.backupCodesRemaining").value(10));
+
+        // Login con un código de respaldo
+        String challenge = JsonPath.read(mvc.perform(post("/api/v1/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"username\":\"%s\",\"password\":\"%s\"}".formatted(ana.username(), PASSWORD)))
+                .andExpect(status().isAccepted())
+                .andReturn()
+                .getResponse()
+                .getContentAsString(), "$.challengeToken");
+        mvc.perform(post("/api/v1/auth/login/2fa").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"challengeToken\":\"%s\",\"code\":\"%s\"}".formatted(challenge, codes.get(0))))
+                .andExpect(status().isOk());
+        call(ana.token(), get("/api/v1/users/me/2fa")).andExpect(jsonPath("$.backupCodesRemaining").value(9));
+
+        // El mismo código ya no vale para desactivarla; otro sí
+        call(ana.token(), post("/api/v1/users/me/2fa/disable").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"password\":\"%s\",\"code\":\"%s\"}".formatted(PASSWORD, codes.get(0))))
+                .andExpect(status().isBadRequest());
+        call(ana.token(), post("/api/v1/users/me/2fa/disable").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"password\":\"%s\",\"code\":\"%s\"}".formatted(PASSWORD, codes.get(1).toUpperCase())))
+                .andExpect(status().isNoContent());
+
+        call(ana.token(), get("/api/v1/users/me/2fa")).andExpect(jsonPath("$.enabled").value(false));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM user_2fa_backup_code WHERE user_id = ?", Integer.class,
+                ana.id())).isZero();
     }
 
     private record TestUser(UUID id, String username, String email, String token) {

@@ -1,5 +1,6 @@
 package com.revibe.backend.application.ports.input.auth;
 
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -20,6 +21,8 @@ public interface TwoFactorUseCase {
     /**
      * Activa la 2FA si el código coincide con el secreto del setup. Desde entonces el login pide el código.
      *
+     * @return 10 códigos de respaldo en claro, para entrar si pierde el móvil. Se enseñan una sola vez
+     *
      * @throws com.revibe.backend.domain.exception.InvalidTwoFactorStateException
      *             si ya está activada o no se ha hecho el setup
      * @throws com.revibe.backend.domain.exception.InvalidUserDataException
@@ -27,5 +30,28 @@ public interface TwoFactorUseCase {
      * @throws com.revibe.backend.domain.exception.TooManyRequestsException
      *             si hay demasiados códigos incorrectos seguidos
      */
-    void enable(UUID userId, String code);
+    List<String> enable(UUID userId, String code);
+
+    /** Si está activa y cuántos códigos de respaldo quedan. */
+    TwoFactorStatus status(UUID userId);
+
+    /**
+     * Desactiva la 2FA. Pide la contraseña y un código (de la app o de respaldo): con solo la sesión no se puede
+     * quitar.
+     *
+     * @throws com.revibe.backend.domain.exception.InvalidTwoFactorStateException
+     *             si no está activada
+     * @throws com.revibe.backend.domain.exception.InvalidUserDataException
+     *             contraseña (campo password) o código (campo code) incorrectos
+     * @throws com.revibe.backend.domain.exception.TooManyRequestsException
+     *             demasiados fallos seguidos
+     */
+    void disable(UUID userId, String password, String code);
+
+    /**
+     * Genera 10 códigos de respaldo nuevos; los anteriores dejan de valer. Pide un código de la app.
+     *
+     * @return los códigos en claro: se enseñan una sola vez
+     */
+    List<String> regenerateBackupCodes(UUID userId, String code);
 }
