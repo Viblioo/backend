@@ -1,0 +1,11 @@
+# Solo entran al contexto mvnw, .mvn, pom.xml y src
+*
+!mvnw
+!.mvn/
+!pom.xml
+!src/
+
+# Nunca secretos dentro de la imagen
+**/.env
+**/*firebase-adminsdk*.json
+**/firebase-credentials*.json
