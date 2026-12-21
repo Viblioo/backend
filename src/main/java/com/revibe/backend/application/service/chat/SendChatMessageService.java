@@ -11,10 +11,12 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class SendChatMessageService implements SendChatMessageUseCase {
@@ -38,11 +40,15 @@ public class SendChatMessageService implements SendChatMessageUseCase {
             ChatMessage existing = messageRepository
                     .findBySenderAndClientMessageId(command.senderId(), command.clientMessageId())
                     .orElseThrow(() -> new IllegalStateException("Conflicto en el insert pero el mensaje no existe"));
+            log.debug("Mensaje repetido (mismo clientMessageId) de {} en el chat del evento {}", command.senderId(),
+                    command.eventId());
             return new SendChatMessageResult(existing, false);
         }
 
         // Se reparte en tiempo real cuando haga commit (ver ChatMessageSentEvent)
         events.publishEvent(new ChatMessageSentEvent(message));
+        // DEBUG: un chat activo generaría muchas líneas; el texto nunca se registra
+        log.debug("Mensaje {} de {} en el chat del evento {}", message.getId(), command.senderId(), command.eventId());
         return new SendChatMessageResult(message, true);
     }
 

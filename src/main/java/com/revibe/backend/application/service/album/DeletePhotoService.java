@@ -7,9 +7,11 @@ import com.revibe.backend.application.service.event.EventMemberAccess;
 import com.revibe.backend.domain.model.EventParticipant;
 import com.revibe.backend.domain.model.Photo;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class DeletePhotoService implements DeletePhotoUseCase {
@@ -29,5 +31,6 @@ public class DeletePhotoService implements DeletePhotoUseCase {
         photoRepository.update(photo);
         // La fila se queda en DELETED (likes y comentarios cuelgan de ella); el fichero se va
         fileRemover.removeAfterCommit(photo.getStorageKey());
+        log.info("Foto {} del evento {} borrada por {}", photo.getId(), command.eventId(), command.userId());
     }
 }

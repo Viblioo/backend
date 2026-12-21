@@ -8,9 +8,11 @@ import com.revibe.backend.application.service.event.EventMemberAccess;
 import com.revibe.backend.domain.exception.PostNotFoundException;
 import com.revibe.backend.domain.model.Post;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class UpdatePostService implements UpdatePostUseCase {
@@ -38,6 +40,8 @@ public class UpdatePostService implements UpdatePostUseCase {
             postPhotos.requireFromAlbum(post.getEventId(), post.getPhotoIds());
         }
 
-        return postPhotos.toView(postRepository.save(post), command.userId());
+        Post saved = postRepository.save(post);
+        log.info("Publicación {} actualizada por {}", saved.getId(), command.userId());
+        return postPhotos.toView(saved, command.userId());
     }
 }

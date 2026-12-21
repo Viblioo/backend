@@ -37,6 +37,12 @@ spring:
     locale: es
     locale-resolver: fixed
 
+logging:
+  level:
+    # En local, más detalle: lo nuestro en DEBUG (likes, mensajes de chat, push, WebSocket...) y Spring en INFO
+    root: INFO
+    com.revibe: DEBUG
+
 springdoc:
   api-docs:
     enabled: ${SWAGGER_ENABLED:true}

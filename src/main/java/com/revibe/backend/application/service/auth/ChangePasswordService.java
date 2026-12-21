@@ -13,9 +13,11 @@ import com.revibe.backend.domain.exception.InvalidUserDataException;
 import com.revibe.backend.domain.exception.UserNotFoundException;
 import com.revibe.backend.domain.model.PasswordPolicy;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ChangePasswordService implements ChangePasswordUseCase {
@@ -37,6 +39,7 @@ public class ChangePasswordService implements ChangePasswordUseCase {
         if (PasswordPolicy.exceedsMaxBytes(command.currentPassword())
                 || !passwordHasher.matches(command.currentPassword(), user.getPasswordHash())) {
             rateLimiter.recordFailure(RateLimit.CHANGE_PASSWORD_FAILURES_PER_USER, limitKey);
+            log.warn("Cambio de contraseña de {} rechazado: la actual no es correcta", user.getId());
             // 400 y no 401: un 401 haría creer a la app que la sesión ha caducado
             throw new InvalidUserDataException("currentPassword", "La contraseña actual no es correcta");
         }
@@ -47,5 +50,6 @@ public class ChangePasswordService implements ChangePasswordUseCase {
         userRepository.updatePasswordHash(user.getId(), passwordHasher.hash(command.newPassword()));
         // Los demás dispositivos tienen que volver a entrar; este sigue con su sesión
         sessions.revokeOthers(user.getId(), command.currentToken());
+        log.info("Contraseña de {} cambiada; cerradas las demás sesiones", user.getId());
     }
 }

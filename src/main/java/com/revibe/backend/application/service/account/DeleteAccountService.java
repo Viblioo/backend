@@ -22,10 +22,12 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class DeleteAccountService implements DeleteAccountUseCase {
@@ -60,6 +62,7 @@ public class DeleteAccountService implements DeleteAccountUseCase {
             files.forEach(fileRemover::removeNow);
             sessions.revokeAll(userId);
         });
+        log.info("Cuenta {} borrada y anonimizada ({} ficheros por borrar)", userId, files.size());
     }
 
     private void checkTwoFactor(UUID userId, @Nullable
@@ -75,6 +78,7 @@ public class DeleteAccountService implements DeleteAccountUseCase {
         if (code == null || code.isBlank()
                 || !codeChecker.matchesCodeOrBackup(userId, enabled.get().secret(), code.strip())) {
             rateLimiter.recordFailure(RateLimit.TWO_FACTOR_FAILURES_PER_USER, key);
+            log.warn("Borrado de la cuenta {} rechazado: código 2FA incorrecto o ausente", userId);
             throw new InvalidUserDataException("code", "Hace falta el código de verificación en dos pasos");
         }
         rateLimiter.reset(RateLimit.TWO_FACTOR_FAILURES_PER_USER, key);

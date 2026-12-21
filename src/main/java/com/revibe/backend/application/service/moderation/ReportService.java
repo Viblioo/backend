@@ -27,12 +27,14 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 /**
  * Solo se denuncia lo que se puede ver, con las mismas reglas que al abrirlo: si no, denunciar ids al azar diría qué
  * existe. Sin @Transactional: la única escritura es un INSERT y cada comprobación es una lectura suelta.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ReportService implements ReportUseCase {
@@ -66,7 +68,12 @@ public class ReportService implements ReportUseCase {
         if (authorId.equals(me)) {
             throw new CannotReportOwnContentException();
         }
-        return reportRepository.saveOrGetOpen(command, authorId, Instant.now(clock));
+        ReportResult result = reportRepository.saveOrGetOpen(command, authorId, Instant.now(clock));
+        if (result.created()) {
+            log.info("Denuncia {}: {} denuncia {} {} (autor {})", result.id(), me, command.targetType(), targetId,
+                    authorId);
+        }
+        return result;
     }
 
     /** Como en su perfil: si te ha bloqueado no existe; si le has bloqueado tú, sí se puede denunciar. */

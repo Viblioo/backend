@@ -6,9 +6,11 @@ import com.revibe.backend.application.ports.input.user.ChangeVisibilityUseCase;
 import com.revibe.backend.application.ports.output.user.UserRepositoryPort;
 import com.revibe.backend.domain.exception.UserNotFoundException;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ChangeVsibilityService implements ChangeVisibilityUseCase {
@@ -26,5 +28,6 @@ public class ChangeVsibilityService implements ChangeVisibilityUseCase {
         if (!command.isPrivate()) {
             followRequests.acceptAllReceived(command.userId());
         }
+        log.info("Cuenta {} ahora {}", command.userId(), command.isPrivate() ? "privada" : "pública");
     }
 }

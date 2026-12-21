@@ -24,9 +24,11 @@ import java.time.Instant;
 import java.util.Locale;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class UpdateEventService implements UpdateEventUseCase {
@@ -77,6 +79,7 @@ public class UpdateEventService implements UpdateEventUseCase {
         outboxRepository.save(OutboxEvent.pending(OutboxEventType.EVENT_UPDATED, payload));
         var coverUrl = fileStorage.getUrl(saved.getCoverKey());
 
+        log.info("Evento {} actualizado por {}", saved.getId(), command.userId());
         return new UpdateEventResult(saved, coverUrl);
     }
 

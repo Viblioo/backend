@@ -22,10 +22,12 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class JoinEventService implements JoinEventUseCase {
@@ -66,6 +68,7 @@ public class JoinEventService implements JoinEventUseCase {
         String payload = "{\"eventId\":\"%s\",\"userId\":\"%s\"}".formatted(saved.getEventId(), saved.getUserId());
         outboxRepository.save(OutboxEvent.pending(OutboxEventType.EVENT_JOINED, payload));
 
+        log.info("{} se une al evento {}", saved.getUserId(), saved.getEventId());
         return new JoinEventResult(saved.getEventId(), saved.getUserId(), saved.getStatus());
     }
 

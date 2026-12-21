@@ -14,10 +14,12 @@ import com.revibe.backend.domain.model.OutboxEventType;
 import java.time.Clock;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Expulsar a un participante aceptado o cancelar una invitación. Las reglas están en EventParticipant.removeBy. */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class RemoveParticipantService implements RemoveParticipantUseCase {
@@ -50,5 +52,6 @@ public class RemoveParticipantService implements RemoveParticipantUseCase {
                     saved.getUserId());
             outboxRepository.save(OutboxEvent.pending(OutboxEventType.EVENT_LEFT, payload));
         }
+        log.info("{} quita a {} del evento {}", command.actorId(), saved.getUserId(), saved.getEventId());
     }
 }

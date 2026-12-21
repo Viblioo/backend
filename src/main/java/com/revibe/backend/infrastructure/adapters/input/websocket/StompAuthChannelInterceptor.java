@@ -11,6 +11,7 @@ import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
@@ -31,6 +32,7 @@ import org.springframework.stereotype.Component;
  * </ul>
  * Si algo falla se lanza MessageDeliveryException y el cliente recibe un frame ERROR.
  */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class StompAuthChannelInterceptor implements ChannelInterceptor {
@@ -62,9 +64,13 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
     private void authenticate(StompHeaderAccessor accessor) {
         UUID userId = BearerToken.from(accessor.getFirstNativeHeader(HttpHeaders.AUTHORIZATION))
                 .flatMap(sessions::resolve)
-                .orElseThrow(() -> new MessageDeliveryException("Sin token o token no válido"));
+                .orElseThrow(() -> {
+                    log.debug("CONNECT de WebSocket rechazado: sin token o token no válido");
+                    return new MessageDeliveryException("Sin token o token no válido");
+                });
 
         accessor.setUser(new UsernamePasswordAuthenticationToken(userId, null, List.of()));
+        log.debug("WebSocket conectado: {} (sesión STOMP {})", userId, accessor.getSessionId());
     }
 
     private void authorizeSubscription(StompHeaderAccessor accessor) {
@@ -86,8 +92,10 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
         try {
             checkChatAccessUseCase.checkAccess(eventId, userId);
         } catch (EventNotFoundException | ChatNotAvailableException e) {
+            log.debug("Suscripción de {} al chat del evento {} rechazada: {}", userId, eventId, e.getMessage());
             throw new MessageDeliveryException(e.getMessage());
         }
+        log.debug("{} se suscribe al chat del evento {}", userId, eventId);
     }
 
     /** El usuario que dejó el CONNECT. Sin él (no debería pasar), no autenticado. */

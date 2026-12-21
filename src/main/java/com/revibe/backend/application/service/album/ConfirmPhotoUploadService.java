@@ -13,9 +13,11 @@ import com.revibe.backend.domain.model.PhotoStatus;
 import java.time.Clock;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ConfirmPhotoUploadService implements ConfirmPhotoUploadUseCase {
@@ -49,11 +51,14 @@ public class ConfirmPhotoUploadService implements ConfirmPhotoUploadUseCase {
             photo.reject();
             photoRepository.update(photo);
             fileRemover.removeAfterCommit(photo.getStorageKey());
+            log.warn("Foto {} del evento {} rechazada: el fichero subido ({} bytes, {}) no es el que se pidió",
+                    photo.getId(), command.eventId(), stored.sizeBytes(), stored.contentType());
             throw new PhotoRejectedException();
         }
 
         photo.confirm(command.width(), command.height(), command.blurHash(), now);
         photoRepository.update(photo);
+        log.info("Foto {} subida al álbum del evento {} por {}", photo.getId(), command.eventId(), command.userId());
         return photo;
     }
 }

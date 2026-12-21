@@ -10,9 +10,11 @@ import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 /** Manda un push a todos los móviles de unos usuarios y limpia los tokens que ya no valen. */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class PushDispatcher {
@@ -39,6 +41,8 @@ public class PushDispatcher {
         if (!failed.isEmpty()) {
             devices.markFailed(failed, Instant.now(clock));
         }
+        log.debug("Push {} a {} usuarios: {} móviles, {} tokens caducados borrados, {} fallidos", prefKey,
+                userIds.size(), tokens.size(), invalid.size(), failed.size());
     }
 
     private static List<String> tokensWith(List<PushResult> results, PushResult.Status status) {

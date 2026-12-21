@@ -9,9 +9,11 @@ import com.revibe.backend.domain.model.MediaKind;
 import com.revibe.backend.domain.model.User;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class AvatarService implements AvatarUseCase {
@@ -38,6 +40,7 @@ public class AvatarService implements AvatarUseCase {
         mediaUploads.verify(MediaKind.AVATAR, userId, key);
         userRepository.updateAvatarKey(userId, key);
         removeOld(user);
+        log.info("{} cambia su avatar", userId);
         return myProfiles.view(userId);
     }
 
@@ -48,6 +51,7 @@ public class AvatarService implements AvatarUseCase {
         if (user.getAvatarKey() != null) {
             userRepository.updateAvatarKey(userId, null);
             removeOld(user);
+            log.info("{} quita su avatar", userId);
         }
         return myProfiles.view(userId);
     }
