@@ -14,9 +14,11 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class CreateEventService implements CreateEventUseCase {
@@ -94,6 +96,7 @@ public class CreateEventService implements CreateEventUseCase {
         outboxRepository.save(OutboxEvent.pending(OutboxEventType.EVENT_CREATED, payload));
         var coverUrl = fileStorage.getUrl(saved.getCoverKey());
 
+        log.info("Evento {} creado por {} ({})", saved.getId(), saved.getOwnerId(), saved.getVisibility());
         return new CreateEventResult(saved, coverUrl);
     }
 

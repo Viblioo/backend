@@ -1,10 +1,15 @@
 package com.revibe.backend.infrastructure.adapters.input.rest;
 
 import com.revibe.backend.domain.exception.*;
+import com.revibe.backend.infrastructure.adapters.input.rest.logging.LogContext;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.MDC;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -22,8 +27,37 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
  * ResponseEntityExceptionHandler hace que los errores estándar de Spring (JSON mal formado, método no permitido...)
  * también salgan como ProblemDetail.
  */
+@Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
+
+    /**
+     * Cualquier excepción sin handler propio es un fallo nuestro: se registra con la traza y la app recibe un 500
+     * genérico (sin detalles internos) con el id de petición, para encontrar el log si el usuario lo reporta.
+     */
+    @ExceptionHandler(Exception.class)
+    public ProblemDetail handleUnexpected(Exception ex, HttpServletRequest request) {
+        log.error("Error no controlado en {} {}", request.getMethod(), request.getRequestURI(), ex);
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR,
+                "Ha ocurrido un error inesperado");
+        pd.setTitle("Error interno");
+        pd.setProperty("requestId", MDC.get(LogContext.REQUEST_ID));
+        return pd;
+    }
+
+    /** Los errores estándar de Spring que acaban en 5xx también son fallos nuestros. */
+    @Override
+    protected ResponseEntity<Object> handleExceptionInternal(@NonNull
+    Exception ex, @Nullable
+    Object body, @NonNull
+    HttpHeaders headers, @NonNull
+    HttpStatusCode statusCode, @NonNull
+    WebRequest request) {
+        if (statusCode.is5xxServerError()) {
+            log.error("Error {} en {}", statusCode.value(), request.getDescription(false), ex);
+        }
+        return super.handleExceptionInternal(ex, body, headers, statusCode, request);
+    }
 
     @ExceptionHandler(UserAlreadyExistsException.class)
     public ProblemDetail handleUserAlreadyExists(UserAlreadyExistsException ex) {

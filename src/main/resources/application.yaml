@@ -52,6 +52,24 @@ management:
       # Si no, cada comprobación abre una conexión SMTP con Brevo y una caída suya marcaría el backend como DOWN
       enabled: false
 
+logging:
+  pattern:
+    # Cada línea lleva el id de la petición (cabecera X-Request-Id): con él se encuentra todo lo que pasó en ella
+    level: "%5p [%X{requestId:--}]"
+  level:
+    # Producción: lo nuestro en INFO; de las librerías, solo avisos y errores
+    root: WARN
+    com.revibe: INFO
+    # El "Started RevibeBackendApplication in X s" y el puerto en el que escucha
+    org.springframework.boot.SpringApplication: INFO
+    org.springframework.boot.tomcat: INFO
+    # Las migraciones aplicadas al arrancar
+    org.flywaydb.core.internal.command: INFO
+    # Las estadísticas del broker de WebSocket salen cada 30 min en INFO
+    org.springframework.web.socket.config.WebSocketMessageBrokerStats: WARN
+    # Hibernate avisa en WARN de cosas que no son problema (HHH90000025...): solo errores
+    org.hibernate.orm.deprecation: ERROR
+
 springdoc:
   api-docs:
     enabled: false

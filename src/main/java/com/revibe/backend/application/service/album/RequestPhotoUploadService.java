@@ -17,9 +17,11 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class RequestPhotoUploadService implements RequestPhotoUploadUseCase {
@@ -56,6 +58,7 @@ public class RequestPhotoUploadService implements RequestPhotoUploadUseCase {
                 photoRepository.countActive(album.getId(), pendingCutoff), photos.size());
 
         photoRepository.saveAll(photos);
+        log.info("{} pide subir {} fotos al álbum del evento {}", command.userId(), photos.size(), command.eventId());
         return photos.stream()
                 .map(photo -> new PhotoUploadTicket(photo.getId(),
                         fileStorage.createUploadUrl(photo.getStorageKey(), photo.getContentType(),

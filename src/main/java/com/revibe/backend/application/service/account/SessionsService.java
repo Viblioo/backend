@@ -7,8 +7,10 @@ import com.revibe.backend.domain.exception.SessionNotFoundException;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class SessionsService implements SessionsUseCase {
@@ -26,10 +28,12 @@ public class SessionsService implements SessionsUseCase {
         if (!sessions.revokeById(userId, sessionId)) {
             throw new SessionNotFoundException();
         }
+        log.info("Sesión {} de {} cerrada desde otro dispositivo", sessionId, userId);
     }
 
     @Override
     public void revokeOthers(UUID userId, String currentToken) {
         sessions.revokeOthers(userId, currentToken);
+        log.info("Cerradas las demás sesiones de {}", userId);
     }
 }

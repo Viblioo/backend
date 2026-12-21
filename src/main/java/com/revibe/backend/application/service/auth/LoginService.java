@@ -25,9 +25,11 @@ import com.revibe.backend.domain.model.User;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 public class LoginService implements LoginUseCase {
 
@@ -80,6 +82,9 @@ public class LoginService implements LoginUseCase {
         if (!passwordMatches(user, command.rawPassword())) {
             rateLimiter.recordFailure(RateLimit.LOGIN_FAILURES_PER_ACCOUNT, accountKey);
             rateLimiter.recordFailure(RateLimit.LOGIN_FAILURES_PER_IP, command.clientIp());
+            log.warn("Login fallido: {} desde {}",
+                    user.map(u -> "contraseña incorrecta de " + u.getId()).orElse("cuenta inexistente"),
+                    command.clientIp());
             throw new InvalidCredentialsException();
         }
 
@@ -92,6 +97,7 @@ public class LoginService implements LoginUseCase {
         // La 2FA también: que la pida ya revela que la contraseña es buena
         UUID userId = user.get().getId();
         if (hasTwoFactorEnabled(userId)) {
+            log.info("Login de {}: contraseña correcta, se pide la 2FA", userId);
             return new TwoFactorChallenge(challenges.create(userId), challenges.ttl());
         }
         return openSession(user.get(), new SessionDevice(command.deviceName(), command.clientIp()));
@@ -105,6 +111,7 @@ public class LoginService implements LoginUseCase {
         Optional<UUID> challengedUser = challenges.find(command.challengeToken());
         if (challengedUser.isEmpty()) {
             rateLimiter.recordFailure(RateLimit.LOGIN_FAILURES_PER_IP, command.clientIp());
+            log.warn("Login 2FA fallido: reto caducado o no válido desde {}", command.clientIp());
             throw new InvalidTwoFactorCodeException();
         }
         UUID userId = challengedUser.get();
@@ -116,6 +123,7 @@ public class LoginService implements LoginUseCase {
         if (twoFactor.isEmpty() || !codeChecker.matchesCodeOrBackup(userId, twoFactor.get().secret(), command.code())) {
             rateLimiter.recordFailure(RateLimit.TWO_FACTOR_FAILURES_PER_USER, limitKey);
             rateLimiter.recordFailure(RateLimit.LOGIN_FAILURES_PER_IP, command.clientIp());
+            log.warn("Login 2FA fallido: código incorrecto de {} desde {}", userId, command.clientIp());
             throw new InvalidTwoFactorCodeException();
         }
 
@@ -130,6 +138,7 @@ public class LoginService implements LoginUseCase {
 
     private LoginResult openSession(User user, SessionDevice device) {
         String token = sessions.create(user.getId(), device);
+        log.info("Login de {} desde {}: sesión abierta", user.getId(), device.ip());
         return new LoginResult(user, token, sessions.ttl());
     }
 
@@ -153,7 +162,10 @@ public class LoginService implements LoginUseCase {
             case ACTIVE -> {
                 // ok
             }
-            case PENDING, SUSPENDED -> throw new AccountNotActiveException(user.getStatus());
+            case PENDING, SUSPENDED -> {
+                log.info("Login rechazado: la cuenta {} está {}", user.getId(), user.getStatus());
+                throw new AccountNotActiveException(user.getStatus());
+            }
             // Una cuenta borrada se comporta como si no existiera
             case DELETED -> throw new InvalidCredentialsException();
         }

@@ -1,6 +1,7 @@
 package com.revibe.backend.infrastructure.adapters.input.rest.security;
 
 import com.revibe.backend.application.ports.output.security.SessionPort;
+import com.revibe.backend.infrastructure.adapters.input.rest.logging.LogContext;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -30,6 +31,8 @@ public class OpaqueTokenAuthFilter extends OncePerRequestFilter {
                 .ifPresent(userId -> {
                     var auth = new UsernamePasswordAuthenticationToken(userId, null, List.of());
                     SecurityContextHolder.getContext().setAuthentication(auth);
+                    // Para que todos los logs de la petición digan de quién es
+                    LogContext.setUser(userId);
                 });
         chain.doFilter(req, res);
     }

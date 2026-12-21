@@ -14,9 +14,11 @@ import com.revibe.backend.domain.model.OutboxEventType;
 import java.time.Clock;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class LeaveEventService implements LeaveEventUseCase {
@@ -46,6 +48,7 @@ public class LeaveEventService implements LeaveEventUseCase {
         String payload = "{\"eventId\":\"%s\",\"userId\":\"%s\"}".formatted(saved.getEventId(), saved.getUserId());
         outboxRepository.save(OutboxEvent.pending(OutboxEventType.EVENT_LEFT, payload));
 
+        log.info("{} sale del evento {}", saved.getUserId(), saved.getEventId());
         return new LeaveEventResult(saved.getEventId(), saved.getUserId(), saved.getStatus());
     }
 }

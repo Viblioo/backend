@@ -31,10 +31,12 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ModerationService implements ModerationUseCase {
@@ -86,6 +88,8 @@ public class ModerationService implements ModerationUseCase {
         reports.close(dismiss ? List.of(command.reportId()) : open,
                 dismiss ? ReportStatus.DISMISSED : ReportStatus.ACTIONED, command.moderatorId(), command.note(),
                 now);
+        log.info("Moderador {} resuelve la denuncia {}: {}{} ({} denuncias cerradas)", command.moderatorId(),
+                command.reportId(), command.action(), command.banUser() ? " + baneo" : "", dismiss ? 1 : open.size());
     }
 
     @Override
@@ -95,6 +99,7 @@ public class ModerationService implements ModerationUseCase {
         if (!bans.unban(userId)) {
             throw new UserNotBannedException();
         }
+        log.info("Moderador {} levanta el baneo de {}", moderatorId, userId);
     }
 
     /**
@@ -111,6 +116,7 @@ public class ModerationService implements ModerationUseCase {
         // ha iniciado sesión justo antes de que se confirme
         sessions.revokeAll(author);
         AfterCommit.run(() -> sessions.revokeAll(author));
+        log.info("Moderador {} banea a {} por la denuncia {}", command.moderatorId(), author, command.reportId());
         return reports.lockOpenAgainst(author);
     }
 

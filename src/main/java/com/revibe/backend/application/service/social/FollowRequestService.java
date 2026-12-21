@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
  * Cada transición coge antes el candado de la pareja y después lee la solicitud: si aceptar y cancelar llegan a la vez,
  * la segunda ve el estado que dejó la primera y falla con 409 en vez de pisarlo.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class FollowRequestService implements FollowRequestUseCase {
@@ -46,6 +48,7 @@ public class FollowRequestService implements FollowRequestUseCase {
         lock.lockPairOfRequest(command.requestId());
         FollowRequest request = findReceivedBy(command.receiverId(), command.requestId());
         request.reject(Instant.now(clock));
+        log.info("{} rechaza la solicitud de seguimiento {}", command.receiverId(), request.getId());
         return requestRepository.save(request);
     }
 
@@ -55,6 +58,7 @@ public class FollowRequestService implements FollowRequestUseCase {
         lock.lockPairOfRequest(command.requestId());
         FollowRequest request = find(command.requestId(), r -> r.getSenderId().equals(command.senderId()));
         request.cancel(Instant.now(clock));
+        log.info("{} cancela su solicitud de seguimiento {}", command.senderId(), request.getId());
         return requestRepository.save(request);
     }
 
@@ -86,6 +90,7 @@ public class FollowRequestService implements FollowRequestUseCase {
         followGraph.startFollowing(saved.getSenderId(), saved.getReceiverId());
         events.publishEvent(NotificationRequest.fromUser(NotificationType.FOLLOW_ACCEPTED, saved.getSenderId(),
                 saved.getReceiverId()));
+        log.info("{} acepta la solicitud de seguimiento de {}", saved.getReceiverId(), saved.getSenderId());
         return saved;
     }
 

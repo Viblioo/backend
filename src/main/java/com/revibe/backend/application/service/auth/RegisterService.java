@@ -21,10 +21,12 @@ import java.time.LocalDate;
 import java.time.Period;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class RegisterService implements RegisterUseCase {
@@ -78,6 +80,7 @@ public class RegisterService implements RegisterUseCase {
         var activationCode = activationCodes.create(saved.getId());
         events.publishEvent(new ActivationEmailRequestedEvent(saved.getEmail(), activationCode));
 
+        log.info("Usuario {} registrado desde {}, pendiente de activar", saved.getId(), command.clientIp());
         return new RegisterResult(saved);
     }
 

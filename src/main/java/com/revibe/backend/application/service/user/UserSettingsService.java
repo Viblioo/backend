@@ -11,9 +11,11 @@ import com.revibe.backend.domain.model.UserSettings;
 import java.util.HashMap;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class UserSettingsService implements UserSettingsUseCase {
@@ -47,6 +49,7 @@ public class UserSettingsService implements UserSettingsUseCase {
 
         var updated = new UserSettings(command.userId(), language, prefs);
         settingsRepository.save(updated);
+        log.info("Ajustes de {} actualizados", command.userId());
         return view(updated);
     }
 

@@ -11,10 +11,12 @@ import com.revibe.backend.domain.model.EventParticipant;
 import java.time.Clock;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Dar o quitar el rol de admin. Las reglas están en EventParticipant.changeRoleBy. */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ChangeParticipantRoleService implements ChangeParticipantRoleUseCase {
@@ -37,6 +39,8 @@ public class ChangeParticipantRoleService implements ChangeParticipantRoleUseCas
 
         if (target.changeRoleBy(actor, command.newRole(), Instant.now(clock))) {
             participantRepository.save(target);
+            log.info("{} cambia el rol de {} en el evento {} a {}", command.actorId(), command.targetUserId(),
+                    command.eventId(), command.newRole());
         }
     }
 }

@@ -11,12 +11,14 @@ import com.revibe.backend.domain.model.EventParticipant;
 import java.time.Clock;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * El invitado rechaza la invitación. No bloquea el evento: solo cambia su propia fila y no afecta al aforo.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class DeclineInvitationService implements DeclineInvitationUseCase {
@@ -38,6 +40,7 @@ public class DeclineInvitationService implements DeclineInvitationUseCase {
         participant.decline(now);
         EventParticipant saved = participantRepository.save(participant);
 
+        log.info("{} rechaza la invitación al evento {}", saved.getUserId(), saved.getEventId());
         return new DeclineInvitationResult(saved.getEventId(), saved.getUserId(), saved.getStatus());
     }
 }

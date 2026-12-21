@@ -22,9 +22,11 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class CreateExpenseService implements CreateExpenseUseCase {
@@ -53,6 +55,7 @@ public class CreateExpenseService implements CreateExpenseUseCase {
                     || !existing.getCreatedBy().equals(command.actorId())) {
                 throw new ClientRequestIdConflictException();
             }
+            log.debug("Gasto {} repetido (mismo clientRequestId): se devuelve el existente", existing.getId());
             return new CreateExpenseResult(existing, currency, false);
         }
 
@@ -71,6 +74,8 @@ public class CreateExpenseService implements CreateExpenseUseCase {
 
         Expense saved = expenseRepository.save(expense);
         chatNotifier.expenseAdded(saved, currency);
+        log.info("Gasto {} creado en el evento {} por {} ({} céntimos)", saved.getId(), saved.getEventId(),
+                command.actorId(), saved.getAmountCents());
         return new CreateExpenseResult(saved, currency, true);
     }
 }

@@ -32,7 +32,7 @@ public class AuthEmailListener {
         try {
             emailSender.sendActivation(event.email(), event.activationCode());
         } catch (RuntimeException e) {
-            log.error("No se pudo enviar el email de activación a {}", event.email(), e);
+            log.error("No se pudo enviar el email de activación a {}", EmailService.maskEmail(event.email()), e);
         }
     }
 
@@ -42,7 +42,7 @@ public class AuthEmailListener {
         try {
             emailSender.sendPasswordReset(event.email(), event.code());
         } catch (RuntimeException e) {
-            log.error("No se pudo enviar el email de recuperación a {}", event.email(), e);
+            log.error("No se pudo enviar el email de recuperación a {}", EmailService.maskEmail(event.email()), e);
         }
     }
 
@@ -52,7 +52,8 @@ public class AuthEmailListener {
         try {
             emailSender.sendEmailChangeCode(event.newEmail(), event.code());
         } catch (RuntimeException e) {
-            log.error("No se pudo enviar el código de cambio de email a {}", event.newEmail(), e);
+            log.error("No se pudo enviar el código de cambio de email a {}", EmailService.maskEmail(event.newEmail()),
+                    e);
         }
     }
 
@@ -62,7 +63,7 @@ public class AuthEmailListener {
         try {
             emailSender.sendEmailChanged(event.oldEmail(), event.newEmail());
         } catch (RuntimeException e) {
-            log.error("No se pudo avisar del cambio de email a {}", event.oldEmail(), e);
+            log.error("No se pudo avisar del cambio de email a {}", EmailService.maskEmail(event.oldEmail()), e);
         }
     }
 }

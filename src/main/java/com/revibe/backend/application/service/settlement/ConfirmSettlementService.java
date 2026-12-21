@@ -11,9 +11,11 @@ import com.revibe.backend.domain.model.Settlement;
 import java.time.Clock;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ConfirmSettlementService implements ConfirmSettlementUseCase {
@@ -33,6 +35,7 @@ public class ConfirmSettlementService implements ConfirmSettlementUseCase {
         settlement.confirm(command.actorId(), Instant.now(clock));
         Settlement saved = settlementRepository.save(settlement);
         chatNotifier.settlementConfirmed(saved, member.event().getCurrency());
+        log.info("Pago {} del evento {} confirmado por {}", saved.getId(), command.eventId(), command.actorId());
         return new SettlementView(saved, member.event().getCurrency());
     }
 }

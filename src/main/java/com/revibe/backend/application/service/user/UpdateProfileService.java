@@ -12,9 +12,11 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class UpdateProfileService implements UpdateProfileUseCase {
@@ -49,8 +51,10 @@ public class UpdateProfileService implements UpdateProfileUseCase {
                 throw new UserAlreadyExistsException(UserAlreadyExistsException.Field.USERNAME);
             }
             userRepository.updateUsername(user.getId(), username, now);
+            log.info("{} cambia su username", user.getId());
         }
         userRepository.updateProfile(user.getId(), firstName, lastName, bio);
+        log.info("Perfil de {} actualizado", user.getId());
 
         return myProfiles.view(user.getId());
     }

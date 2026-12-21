@@ -16,9 +16,11 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class UpdateExpenseService implements UpdateExpenseUseCase {
@@ -52,6 +54,7 @@ public class UpdateExpenseService implements UpdateExpenseUseCase {
                 spentAt, shares, now);
 
         Expense saved = expenseRepository.save(expense);
+        log.info("Gasto {} del evento {} actualizado por {}", saved.getId(), command.eventId(), command.actorId());
         return new ExpenseView(saved, editable.member().event().getCurrency(), true);
     }
 }
