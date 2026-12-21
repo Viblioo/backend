@@ -137,8 +137,14 @@ class AuthFlowIntegrationTest extends IntegrationTest {
         perform(get("/api/v1/auth/activate").param("code", code))
                 .andExpect(status().isSeeOther())
                 .andExpect(header().string(HttpHeaders.LOCATION, "/activation/success.html"));
-        // El código es de un solo uso
+        // Un segundo clic (o el del usuario después del escáner de su correo) también acaba en la página de éxito
         perform(get("/api/v1/auth/activate").param("code", code))
+                .andExpect(status().isSeeOther())
+                .andExpect(header().string(HttpHeaders.LOCATION, "/activation/success.html"));
+        // El primer código, que sigue sin caducar, también
+        perform(get("/api/v1/auth/activate").param("code", codes.getAllValues().getFirst()))
+                .andExpect(header().string(HttpHeaders.LOCATION, "/activation/success.html"));
+        perform(get("/api/v1/auth/activate").param("code", "inventado"))
                 .andExpect(header().string(HttpHeaders.LOCATION, "/activation/error.html"));
 
         assertThat(users.findById(userId).orElseThrow().getStatus()).isEqualTo(UserStatus.ACTIVE);

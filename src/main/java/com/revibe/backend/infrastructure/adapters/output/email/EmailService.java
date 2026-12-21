@@ -41,7 +41,7 @@ public class EmailService implements EmailSenderPort {
         var email = EmailLayout.with(branding)
                 .preheader("Confirma tu email para empezar a usar Revibe")
                 .title("¡Bienvenido a Revibe!")
-                .paragraph("Pulsa el botón para activar tu cuenta. El enlace caduca en 15 minutos; si caduca, "
+                .paragraph("Pulsa el botón para activar tu cuenta. El enlace caduca en 1 hora; si caduca, "
                         + "puedes pedir otro desde la app.")
                 .button("Activar cuenta", link)
                 .fallbackLink(link)
