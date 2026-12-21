@@ -36,6 +36,13 @@ build/
 *firebase-adminsdk*.json
 firebase-credentials*.json
 
+### Logs ###
+*.log
+logs/
+
+### Pruebas de carga (k6) ###
+perf/
+
 ### Environmental variables ###
 
 .env
