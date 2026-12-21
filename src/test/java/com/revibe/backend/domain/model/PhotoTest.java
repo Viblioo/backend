@@ -1,0 +1,184 @@
+package com.revibe.backend.domain.model;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.revibe.backend.domain.exception.AlbumLimitExceededException;
+import com.revibe.backend.domain.exception.InvalidPhotoException;
+import com.revibe.backend.domain.exception.PhotoDeleteNotAllowedException;
+import com.revibe.backend.domain.exception.PhotoNotFoundException;
+import com.revibe.backend.domain.exception.PhotoUploadExpiredException;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
+class PhotoTest {
+
+    private static final Instant NOW = Instant.parse("2026-12-12T21:00:00Z");
+    private static final Duration TTL = Duration.ofHours(1);
+    // Hash de ejemplo de blurha.sh (4x3 componentes)
+    private static final String HASH = "LEHV6nWB2yk8pyo0adR*.7kCMdnj";
+    private static final PhotoUploadRules RULES = new PhotoUploadRules(
+            Set.of("image/jpeg", "image/png", "image/webp", "image/heic"), 15 * 1024 * 1024, 20, 1000, 10);
+
+    private final UUID eventId = UUID.randomUUID();
+    private final UUID albumId = UUID.randomUUID();
+    private final UUID uploader = UUID.randomUUID();
+    private final UUID other = UUID.randomUUID();
+
+    @Test
+    void pendingGetsServerKeyAndNormalizedType() {
+        UUID id = UUID.randomUUID();
+        Photo photo = Photo.pending(id, eventId, albumId, uploader, "Image/JPEG; q=1", 2_000_000, RULES, NOW);
+
+        assertThat(photo.getStorageKey()).isEqualTo("events/" + eventId + "/photos/" + id + ".jpg");
+        assertThat(photo.getContentType()).isEqualTo("image/jpeg");
+        assertThat(photo.getStatus()).isEqualTo(PhotoStatus.PROCESSING);
+        assertThat(photo.getUploadedAt()).isNull();
+    }
+
+    @Test
+    void rejectsBadTypeOrSize() {
+        assertThatThrownBy(() -> pending("image/gif", 1000)).isInstanceOf(InvalidPhotoException.class)
+                .extracting("field")
+                .isEqualTo("contentType");
+        assertThatThrownBy(() -> pending(null, 1000)).isInstanceOf(InvalidPhotoException.class);
+        assertThatThrownBy(() -> pending("image/png", 0)).isInstanceOf(InvalidPhotoException.class)
+                .extracting("field")
+                .isEqualTo("sizeBytes");
+        assertThatThrownBy(() -> pending("image/png", 15 * 1024 * 1024 + 1))
+                .isInstanceOf(InvalidPhotoException.class);
+    }
+
+    @Test
+    void confirmMakesItReady() {
+        Photo photo = pending("image/webp", 1000);
+        photo.confirm(2048, 1536, HASH, NOW.plusSeconds(30));
+
+        assertThat(photo.getStatus()).isEqualTo(PhotoStatus.READY);
+        assertThat(photo.getUploadedAt()).isEqualTo(NOW.plusSeconds(30));
+        assertThat(photo.getBlurHash()).isEqualTo(HASH);
+        assertThat(photo.isVisibleInGallery()).isTrue();
+    }
+
+    @Test
+    void confirmValidatesSizeAndBlurHash() {
+        Photo photo = pending("image/jpeg", 1000);
+
+        assertThatThrownBy(() -> photo.confirm(0, 10, HASH, NOW)).isInstanceOf(InvalidPhotoException.class);
+        assertThatThrownBy(() -> photo.confirm(10, Photo.MAX_DIMENSION + 1, HASH, NOW))
+                .isInstanceOf(InvalidPhotoException.class);
+        assertThatThrownBy(() -> photo.confirm(10, 10, "nope", NOW)).isInstanceOf(InvalidPhotoException.class)
+                .extracting("field")
+                .isEqualTo("blurHash");
+        assertThat(photo.isPending()).isTrue();
+    }
+
+    @Test
+    void cannotConfirmTwice() {
+        Photo photo = pending("image/jpeg", 1000);
+        photo.confirm(10, 10, HASH, NOW);
+
+        assertThatThrownBy(() -> photo.confirm(10, 10, HASH, NOW)).isInstanceOf(PhotoNotFoundException.class);
+    }
+
+    @Test
+    void onlyUploaderConfirmsBeforeExpiry() {
+        Photo photo = pending("image/jpeg", 1000);
+
+        assertThatCode(() -> photo.checkConfirmable(uploader, NOW.plus(TTL), TTL)).doesNotThrowAnyException();
+        assertThatThrownBy(() -> photo.checkConfirmable(other, NOW, TTL)).isInstanceOf(PhotoNotFoundException.class);
+        assertThatThrownBy(() -> photo.checkConfirmable(uploader, NOW.plus(TTL).plusSeconds(1), TTL))
+                .isInstanceOf(PhotoUploadExpiredException.class);
+    }
+
+    @Test
+    void storedObjectMustMatch() {
+        Photo photo = pending("image/jpeg", 1000);
+
+        assertThat(photo.matchesStoredObject(1000, "image/jpeg")).isTrue();
+        assertThat(photo.matchesStoredObject(1000, "IMAGE/JPEG")).isTrue();
+        assertThat(photo.matchesStoredObject(1001, "image/jpeg")).isFalse();
+        assertThat(photo.matchesStoredObject(1000, "image/png")).isFalse();
+        assertThat(photo.matchesStoredObject(1000, null)).isFalse();
+    }
+
+    @Test
+    void rejectOnlyWhilePending() {
+        Photo photo = pending("image/jpeg", 1000);
+        photo.reject();
+
+        assertThat(photo.getStatus()).isEqualTo(PhotoStatus.REJECTED);
+        assertThatThrownBy(photo::reject).isInstanceOf(PhotoNotFoundException.class);
+    }
+
+    @Test
+    void deleteByUploaderOrOrganizer() {
+        Photo mine = ready();
+        mine.deleteBy(uploader, false);
+        assertThat(mine.getStatus()).isEqualTo(PhotoStatus.DELETED);
+
+        Photo byOrganizer = ready();
+        byOrganizer.deleteBy(other, true);
+        assertThat(byOrganizer.getStatus()).isEqualTo(PhotoStatus.DELETED);
+
+        assertThatThrownBy(() -> ready().deleteBy(other, false)).isInstanceOf(PhotoDeleteNotAllowedException.class);
+        assertThatThrownBy(() -> mine.deleteBy(uploader, false)).isInstanceOf(PhotoNotFoundException.class);
+    }
+
+    @Test
+    void originalOnlyWhenRevealed() {
+        Photo photo = ready();
+
+        assertThat(photo.canShowOriginal(AlbumPhase.OPEN)).isFalse();
+        assertThat(photo.canShowOriginal(AlbumPhase.REVEALED)).isTrue();
+        assertThat(pending("image/jpeg", 1000).canShowOriginal(AlbumPhase.REVEALED)).isFalse();
+    }
+
+    @Test
+    void abandonedAfterTtl() {
+        Photo photo = pending("image/jpeg", 1000);
+
+        assertThat(photo.isAbandoned(NOW.plus(TTL), TTL)).isFalse();
+        assertThat(photo.isAbandoned(NOW.plus(TTL).plusSeconds(1), TTL)).isTrue();
+        assertThat(ready().isAbandoned(NOW.plus(TTL).plusSeconds(1), TTL)).isFalse();
+    }
+
+    @Test
+    void batchAndLimits() {
+        assertThatThrownBy(() -> RULES.checkBatchSize(0)).isInstanceOf(InvalidPhotoException.class);
+        assertThatThrownBy(() -> RULES.checkBatchSize(11)).isInstanceOf(InvalidPhotoException.class);
+        assertThatCode(() -> RULES.checkBatchSize(10)).doesNotThrowAnyException();
+
+        assertThatCode(() -> RULES.checkLimits(10, 990, 10)).doesNotThrowAnyException();
+        assertThatThrownBy(() -> RULES.checkLimits(11, 0, 10)).isInstanceOf(AlbumLimitExceededException.class)
+                .hasMessageContaining("a la vez");
+        assertThatThrownBy(() -> RULES.checkLimits(0, 991, 10)).isInstanceOf(AlbumLimitExceededException.class)
+                .hasMessageContaining("máximo de 1000");
+    }
+
+    @Test
+    void rulesRejectTypesWithoutExtension() {
+        assertThatThrownBy(() -> new PhotoUploadRules(Set.of("image/gif"), 1, 1, 1, 1))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void statusDbValues() {
+        assertThat(PhotoStatus.PROCESSING.dbValue()).isEqualTo("processing");
+        assertThat(PhotoStatus.fromDb("ready")).isEqualTo(PhotoStatus.READY);
+    }
+
+    private Photo pending(String type, long size) {
+        return Photo.pending(UUID.randomUUID(), eventId, albumId, uploader, type, size, RULES, NOW);
+    }
+
+    private Photo ready() {
+        Photo photo = pending("image/jpeg", 1000);
+        photo.confirm(100, 100, HASH, NOW);
+        return photo;
+    }
+}

@@ -1,0 +1,65 @@
+package com.revibe.backend.application.service.album;
+
+import com.revibe.backend.application.ports.input.album.PhotoFileSpec;
+import com.revibe.backend.application.ports.input.album.PhotoUploadTicket;
+import com.revibe.backend.application.ports.input.album.RequestPhotoUploadCommand;
+import com.revibe.backend.application.ports.input.album.RequestPhotoUploadUseCase;
+import com.revibe.backend.application.ports.output.album.AlbumRepositoryPort;
+import com.revibe.backend.application.ports.output.album.PhotoIdGeneratorPort;
+import com.revibe.backend.application.ports.output.album.PhotoRepositoryPort;
+import com.revibe.backend.application.ports.output.storage.FileStoragePort;
+import com.revibe.backend.application.service.event.EventMember;
+import com.revibe.backend.application.service.event.EventMemberAccess;
+import com.revibe.backend.domain.model.Album;
+import com.revibe.backend.domain.model.Photo;
+import com.revibe.backend.domain.model.PhotoUploadRules;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+public class RequestPhotoUploadService implements RequestPhotoUploadUseCase {
+
+    private final EventMemberAccess access;
+    private final AlbumRepositoryPort albumRepository;
+    private final PhotoRepositoryPort photoRepository;
+    private final PhotoIdGeneratorPort idGenerator;
+    private final FileStoragePort fileStorage;
+    private final AlbumSettings settings;
+    private final Clock clock;
+
+    @Override
+    @Transactional
+    public List<PhotoUploadTicket> request(RequestPhotoUploadCommand command) {
+        Instant now = Instant.now(clock);
+        EventMember member = access.requireAcceptedMember(command.eventId(), command.userId());
+        Album.checkCanUpload(member.event(), now);
+
+        PhotoUploadRules rules = settings.rules();
+        List<PhotoFileSpec> files = command.files() == null ? List.of() : command.files();
+        rules.checkBatchSize(files.size());
+
+        // Bloquea el álbum: dos peticiones a la vez no pueden pasarse juntas de los límites
+        Album album = albumRepository.lockOrCreate(command.eventId(), now);
+        List<Photo> photos = files.stream()
+                .map(file -> Photo.pending(idGenerator.next(), command.eventId(), album.getId(), command.userId(),
+                        file.contentType(), file.sizeBytes(), rules, now))
+                .toList();
+
+        // Las subidas abandonadas que aún no ha limpiado el job no cuentan
+        Instant pendingCutoff = now.minus(settings.pendingTtl());
+        rules.checkLimits(photoRepository.countPendingByUploader(album.getId(), command.userId(), pendingCutoff),
+                photoRepository.countActive(album.getId(), pendingCutoff), photos.size());
+
+        photoRepository.saveAll(photos);
+        return photos.stream()
+                .map(photo -> new PhotoUploadTicket(photo.getId(),
+                        fileStorage.createUploadUrl(photo.getStorageKey(), photo.getContentType(),
+                                photo.getSizeBytes())))
+                .toList();
+    }
+}

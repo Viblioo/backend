@@ -1,0 +1,97 @@
+spring:
+  application:
+    name: revibe-backend
+  datasource:
+    url: ${SPRING_DATASOURCE_URL}
+    username: ${SPRING_DATASOURCE_USERNAME}
+    password: ${SPRING_DATASOURCE_PASSWORD}
+  data:
+    redis:
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT}
+      password: ${REDIS_PASSWORD}
+      # Por defecto Lettuce espera 60 s: con Redis caído cada petición autenticada se quedaría colgada un minuto
+      timeout: 2s
+      connect-timeout: 2s
+  neo4j:
+    uri: ${NEO4J_URI}
+    authentication:
+      username: ${NEO4J_USERNAME}
+      password: ${NEO4J_PASSWORD}
+  mail:
+    host: smtp-relay.brevo.com
+    port: 587
+    username: ${BREVO_SMTP_USER}
+    password: ${BREVO_SMTP_KEY}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+            required: true
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  web:
+    locale: es
+    locale-resolver: fixed
+
+server:
+  forward-headers-strategy: framework
+
+management:
+  endpoint:
+    health:
+      # Solo nombre y estado de cada componente (db, redis, neo4j...), sin detalles internos
+      show-components: always
+      show-details: never
+  health:
+    mail:
+      # Si no, cada comprobación abre una conexión SMTP con Brevo y una caída suya marcaría el backend como DOWN
+      enabled: false
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+  default-produces-media-type: application/json
+  paths-to-match: /api/**
+
+revibe:
+  mail:
+    from: "Revibe <noreply@revibe-app.com>"
+    activation-url: ${ACTIVATION_URL}
+  activation:
+    success-url: ${ACTIVATION_SUCCESS_URL}
+    error-url: ${ACTIVATION_ERROR_URL}
+  storage:
+    endpoint: ${STORAGE_ENDPOINT}
+    public-endpoint: ${STORAGE_PUBLIC_ENDPOINT}
+    region: ${STORAGE_REGION:auto}
+    bucket: ${STORAGE_BUCKET}
+    access-key: ${STORAGE_ACCESS_KEY}
+    secret-key: ${STORAGE_SECRET_KEY}
+    path-style: true
+    upload-url-ttl: 15m
+    download-url-ttl: 1h
+  push:
+    firebase-credentials-file: ${FIREBASE_CREDENTIALS_FILE}
+  two-factor:
+    encryption-key: ${TWO_FACTOR_ENCRYPTION_KEY}
+  chat:
+    page-size-default: 30
+    page-size-max: 100
+    body-max-length: 2000
+  album:
+    allowed-content-types: image/jpeg,image/png,image/webp,image/heic
+    max-photo-bytes: 15728640
+    max-pending-per-user: 20
+    max-photos-per-event: 1000
+    max-per-request: 10
+    pending-ttl-minutes: 60
+    page-size-default: 30
+    page-size-max: 100
+    cleanup-batch-size: 200
