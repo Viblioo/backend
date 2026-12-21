@@ -45,6 +45,11 @@ public interface UserJpaRepository extends JpaRepository<UserEntity, UUID> {
             Instant verifiedAt);
 
     /** Nativa: el orden de UUID que importa es el de PostgreSQL, que es el que usa el "id > :after". */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = "DELETE FROM users WHERE status = 'pending' AND created_at < :cutoff", nativeQuery = true)
+    int deletePendingCreatedBefore(@Param("cutoff")
+    Instant cutoff);
+
     @Query(value = """
             SELECT id FROM users
              WHERE status = 'active' AND id > :after

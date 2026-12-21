@@ -32,6 +32,9 @@ public interface UserRepositoryPort {
      */
     boolean activate(UUID userId, Instant verifiedAt);
 
+    /** Borra las cuentas PENDING creadas antes de {@code cutoff} y devuelve cuántas. */
+    int deletePendingCreatedBefore(Instant cutoff);
+
     void updatePasswordHash(UUID userId, String passwordHash);
 
     /**

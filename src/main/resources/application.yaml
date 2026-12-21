@@ -67,6 +67,9 @@ revibe:
   activation:
     success-url: ${ACTIVATION_SUCCESS_URL}
     error-url: ${ACTIVATION_ERROR_URL}
+    # Las cuentas que no se activan en este plazo se borran, y su email y su username quedan libres
+    pending-account-ttl: 7d
+    cleanup-cron: "0 30 3 * * *"
   storage:
     endpoint: ${STORAGE_ENDPOINT}
     public-endpoint: ${STORAGE_PUBLIC_ENDPOINT}

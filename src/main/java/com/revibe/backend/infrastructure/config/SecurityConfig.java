@@ -54,6 +54,32 @@ public class SecurityConfig {
         return http.build();
     }
 
+    /**
+     * Páginas de resultado de la activación (a las que redirige el enlace del email): públicas y con las mismas
+     * cabeceras que la API, salvo la CSP, que deja pasar sus estilos en línea. Va antes (Order 2) que la cadena
+     * general.
+     */
+    @Bean
+    @Order(2)
+    public SecurityFilterChain activationPagesFilterChain(HttpSecurity http) {
+        http.securityMatcher("/activation/**")
+                .csrf(AbstractHttpConfigurer::disable)
+                .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
+                .headers(headers -> headers
+                        .frameOptions(HeadersConfigurer.FrameOptionsConfig::deny)
+                        .httpStrictTransportSecurity(hsts -> hsts
+                                .requestMatcher(request -> true)
+                                .includeSubDomains(true)
+                                .maxAgeInSeconds(31536000))
+                        .contentTypeOptions(withDefaults())
+                        .contentSecurityPolicy(
+                                csp -> csp.policyDirectives(SecurityHeaders.ACTIVATION_PAGES_CONTENT_SECURITY_POLICY))
+                        .permissionsPolicyHeader(p -> p.policy(SecurityHeaders.PERMISSIONS_POLICY))
+                        .referrerPolicy(r -> r.policy(ReferrerPolicy.NO_REFERRER)));
+        return http.build();
+    }
+
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http, OpaqueTokenAuthFilter tokenFilter) {
         http.cors(cors -> cors.configurationSource(corsConfigurationSource()))

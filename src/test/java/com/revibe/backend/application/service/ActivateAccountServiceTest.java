@@ -15,6 +15,8 @@ import com.revibe.backend.application.service.auth.ActivateAccountService;
 import com.revibe.backend.domain.exception.InvalidActivationCodeException;
 import com.revibe.backend.domain.model.OutboxEvent;
 import com.revibe.backend.domain.model.OutboxEventType;
+import com.revibe.backend.domain.model.UserStatus;
+import com.revibe.backend.support.TestUsers;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -24,6 +26,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
@@ -52,7 +55,7 @@ class ActivateAccountServiceTest {
     @Test
     void validCodeActivatesUserAndQueuesTheGraphNode() {
         var userId = UUID.randomUUID();
-        when(activationCodes.consume("code")).thenReturn(Optional.of(userId));
+        when(activationCodes.find("code")).thenReturn(Optional.of(userId));
         when(users.activate(userId, NOW)).thenReturn(true);
 
         service.activate("code");
@@ -65,19 +68,45 @@ class ActivateAccountServiceTest {
     }
 
     @Test
-    void userThatWasNotPendingIsNotQueuedForTheGraph() {
+    void reusingTheCodeOfAnAlreadyActiveAccountSucceedsWithoutQueuingAgain() {
+        // El escáner del correo abrió el enlace antes que el usuario, o el usuario pulsa dos veces
         var userId = UUID.randomUUID();
-        when(activationCodes.consume("code")).thenReturn(Optional.of(userId));
+        when(activationCodes.find("code")).thenReturn(Optional.of(userId));
         when(users.activate(userId, NOW)).thenReturn(false);
+        when(users.findById(userId)).thenReturn(Optional.of(TestUsers.user(UserStatus.ACTIVE)));
 
         service.activate("code");
 
         verify(outbox, never()).save(any());
     }
 
+    @ParameterizedTest
+    @EnumSource(value = UserStatus.class, names = {"SUSPENDED", "DELETED"})
+    void codeOfASuspendedOrDeletedAccountIsRejected(UserStatus status) {
+        var userId = UUID.randomUUID();
+        when(activationCodes.find("code")).thenReturn(Optional.of(userId));
+        when(users.activate(userId, NOW)).thenReturn(false);
+        when(users.findById(userId)).thenReturn(Optional.of(TestUsers.user(status)));
+
+        assertThatThrownBy(() -> service.activate("code")).isInstanceOf(InvalidActivationCodeException.class);
+
+        verify(outbox, never()).save(any());
+    }
+
+    @Test
+    void codeOfAnAccountThatNoLongerExistsIsRejected() {
+        // La limpieza de cuentas sin activar la borró, pero el código seguía en Redis
+        var userId = UUID.randomUUID();
+        when(activationCodes.find("code")).thenReturn(Optional.of(userId));
+        when(users.activate(userId, NOW)).thenReturn(false);
+        when(users.findById(userId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.activate("code")).isInstanceOf(InvalidActivationCodeException.class);
+    }
+
     @Test
     void unknownOrExpiredCodeIsRejected() {
-        when(activationCodes.consume("old")).thenReturn(Optional.empty());
+        when(activationCodes.find("old")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.activate("old")).isInstanceOf(InvalidActivationCodeException.class);
 

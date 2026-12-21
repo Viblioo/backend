@@ -7,8 +7,10 @@ import com.revibe.backend.application.ports.output.user.UserRepositoryPort;
 import com.revibe.backend.domain.exception.InvalidActivationCodeException;
 import com.revibe.backend.domain.model.OutboxEvent;
 import com.revibe.backend.domain.model.OutboxEventType;
+import com.revibe.backend.domain.model.UserStatus;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -31,7 +33,7 @@ public class ActivateAccountService implements ActivateAccountUseCase {
             throw new InvalidActivationCodeException();
         }
 
-        var userId = activationCodes.consume(code).orElseThrow(InvalidActivationCodeException::new);
+        var userId = activationCodes.find(code).orElseThrow(InvalidActivationCodeException::new);
 
         // Solo pasa de PENDING a ACTIVE: un usuario SUSPENDED o DELETED no se reactiva con un enlace viejo
         boolean activated = userRepository.activate(userId, Instant.now(clock));
@@ -39,7 +41,13 @@ public class ActivateAccountService implements ActivateAccountUseCase {
         if (activated) {
             String payload = "{\"userId\":\"%s\"}".formatted(userId);
             outboxRepository.save(OutboxEvent.pending(OutboxEventType.USER_REGISTERED, payload));
+        } else if (!isActive(userId)) {
+            // Ya activa (el escáner del correo abrió el enlace antes, o un segundo clic) es un éxito; lo demás no
+            throw new InvalidActivationCodeException();
         }
+    }
 
+    private boolean isActive(UUID userId) {
+        return userRepository.findById(userId).map(user -> user.getStatus() == UserStatus.ACTIVE).orElse(false);
     }
 }
