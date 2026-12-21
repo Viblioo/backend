@@ -21,7 +21,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class RedisActivationCodeAdapter implements ActivationCodePort {
 
-    private static final Duration TTL = Duration.ofMinutes(15);
+    private static final Duration TTL = Duration.ofHours(1);
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final StringRedisTemplate redis;
@@ -36,9 +36,9 @@ public class RedisActivationCodeAdapter implements ActivationCodePort {
     }
 
     @Override
-    public Optional<UUID> consume(String code) {
-        // getAndDelete es atómico: dos clics a la vez no pueden usar el mismo código
-        String userId = redis.opsForValue().getAndDelete(key(code));
+    public Optional<UUID> find(String code) {
+        // No se borra: activar es idempotente (solo pasa de PENDING a ACTIVE una vez) y el código caduca solo
+        String userId = redis.opsForValue().get(key(code));
         return Optional.ofNullable(userId).map(UUID::fromString);
     }
 

@@ -39,6 +39,11 @@ public class UserPersistenceAdapter implements UserRepositoryPort {
     }
 
     @Override
+    public int deletePendingCreatedBefore(Instant cutoff) {
+        return jpaRepository.deletePendingCreatedBefore(cutoff);
+    }
+
+    @Override
     public Optional<User> findById(UUID id) {
         return jpaRepository.findById(id).map(mapper::toDomain);
     }

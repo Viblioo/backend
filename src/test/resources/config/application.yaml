@@ -1,0 +1,4 @@
+# Los tests de integración usan los servicios del docker-compose de desarrollo: perfil local (lee el .env)
+spring:
+  profiles:
+    active: local
