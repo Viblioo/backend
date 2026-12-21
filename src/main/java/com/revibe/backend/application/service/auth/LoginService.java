@@ -12,6 +12,7 @@ import com.revibe.backend.application.ports.output.security.LoginChallengePort;
 import com.revibe.backend.application.ports.output.security.PasswordHasherPort;
 import com.revibe.backend.application.ports.output.security.RateLimit;
 import com.revibe.backend.application.ports.output.security.RateLimiterPort;
+import com.revibe.backend.application.ports.output.security.SessionDevice;
 import com.revibe.backend.application.ports.output.security.SessionPort;
 import com.revibe.backend.application.ports.output.security.TwoFactorRepositoryPort;
 import com.revibe.backend.application.ports.output.user.UserRepositoryPort;
@@ -93,11 +94,11 @@ public class LoginService implements LoginUseCase {
         if (hasTwoFactorEnabled(userId)) {
             return new TwoFactorChallenge(challenges.create(userId), challenges.ttl());
         }
-        return openSession(user.get());
+        return openSession(user.get(), new SessionDevice(command.deviceName(), command.clientIp()));
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional
     public LoginResult loginWithTwoFactor(TwoFactorLoginCommand command) {
         checkNotBlocked(rateLimiter, RateLimit.LOGIN_FAILURES_PER_IP, command.clientIp());
 
@@ -112,7 +113,7 @@ public class LoginService implements LoginUseCase {
 
         // Si la 2FA desaparece entre los dos pasos no se puede comprobar el código: hay que volver a empezar
         Optional<TwoFactor> twoFactor = twoFactors.findByUserId(userId).filter(TwoFactor::isEnabled);
-        if (twoFactor.isEmpty() || !codeChecker.matches(userId, twoFactor.get().secret(), command.code())) {
+        if (twoFactor.isEmpty() || !codeChecker.matchesCodeOrBackup(userId, twoFactor.get().secret(), command.code())) {
             rateLimiter.recordFailure(RateLimit.TWO_FACTOR_FAILURES_PER_USER, limitKey);
             rateLimiter.recordFailure(RateLimit.LOGIN_FAILURES_PER_IP, command.clientIp());
             throw new InvalidTwoFactorCodeException();
@@ -124,11 +125,11 @@ public class LoginService implements LoginUseCase {
         // La cuenta se ha podido suspender o borrar en los minutos entre un paso y otro
         var user = userRepository.findById(userId).orElseThrow(InvalidCredentialsException::new);
         checkCanLogIn(user);
-        return openSession(user);
+        return openSession(user, new SessionDevice(command.deviceName(), command.clientIp()));
     }
 
-    private LoginResult openSession(User user) {
-        String token = sessions.create(user.getId());
+    private LoginResult openSession(User user, SessionDevice device) {
+        String token = sessions.create(user.getId(), device);
         return new LoginResult(user, token, sessions.ttl());
     }
 

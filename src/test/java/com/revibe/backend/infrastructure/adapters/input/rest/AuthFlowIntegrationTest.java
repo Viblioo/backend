@@ -284,7 +284,8 @@ class AuthFlowIntegrationTest extends IntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.code").exists());
         String enableCode = totp.codeAt(secret, Instant.now());
-        enableTwoFactor(session, enableCode).andExpect(status().isNoContent());
+        enableTwoFactor(session, enableCode).andExpect(status().isOk())
+                .andExpect(jsonPath("$.backupCodes.length()").value(10));
         enableTwoFactor(session, enableCode).andExpect(status().isConflict());
 
         // Activada: 202 con challengeToken y sin sesión

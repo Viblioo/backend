@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -77,7 +78,7 @@ class LoginServiceTest {
         var user = TestUsers.user(UserStatus.ACTIVE);
         when(users.findByUsername("maria")).thenReturn(Optional.of(user));
         when(hasher.matches(PASSWORD, TestUsers.PASSWORD_HASH)).thenReturn(true);
-        when(sessions.create(user.getId())).thenReturn("token-123");
+        when(sessions.create(eq(user.getId()), any())).thenReturn("token-123");
         when(sessions.ttl()).thenReturn(Duration.ofDays(30));
 
         var result = (LoginResult) service.login(new LoginCommand("  Maria ", PASSWORD, IP));
@@ -94,7 +95,7 @@ class LoginServiceTest {
         var user = TestUsers.user(UserStatus.ACTIVE);
         when(users.findByEmail("maria@example.com")).thenReturn(Optional.of(user));
         when(hasher.matches(PASSWORD, TestUsers.PASSWORD_HASH)).thenReturn(true);
-        when(sessions.create(user.getId())).thenReturn("token");
+        when(sessions.create(eq(user.getId()), any())).thenReturn("token");
         when(sessions.ttl()).thenReturn(Duration.ofDays(30));
 
         var result = (LoginResult) service.login(new LoginCommand("Maria@Example.com", PASSWORD, IP));
@@ -229,7 +230,7 @@ class LoginServiceTest {
         when(users.findByUsername("maria")).thenReturn(Optional.of(user));
         when(hasher.matches(PASSWORD, TestUsers.PASSWORD_HASH)).thenReturn(true);
         when(twoFactors.findByUserId(user.getId())).thenReturn(Optional.of(new TwoFactor(user.getId(), SECRET, null)));
-        when(sessions.create(user.getId())).thenReturn("token");
+        when(sessions.create(eq(user.getId()), any())).thenReturn("token");
 
         assertThat(service.login(new LoginCommand("maria", PASSWORD, IP))).isInstanceOf(LoginResult.class);
         verify(challenges, never()).create(any());
@@ -251,9 +252,9 @@ class LoginServiceTest {
         var user = TestUsers.user(UserStatus.ACTIVE);
         when(challenges.find("challenge-1")).thenReturn(Optional.of(user.getId()));
         when(twoFactors.findByUserId(user.getId())).thenReturn(Optional.of(enabled(user.getId())));
-        when(codeChecker.matches(user.getId(), SECRET, "123456")).thenReturn(true);
+        when(codeChecker.matchesCodeOrBackup(user.getId(), SECRET, "123456")).thenReturn(true);
         when(users.findById(user.getId())).thenReturn(Optional.of(user));
-        when(sessions.create(user.getId())).thenReturn("token-123");
+        when(sessions.create(eq(user.getId()), any())).thenReturn("token-123");
 
         var result = service.loginWithTwoFactor(new TwoFactorLoginCommand("challenge-1", "123456", IP));
 
@@ -267,7 +268,7 @@ class LoginServiceTest {
         var user = TestUsers.user(UserStatus.ACTIVE);
         when(challenges.find("challenge-1")).thenReturn(Optional.of(user.getId()));
         when(twoFactors.findByUserId(user.getId())).thenReturn(Optional.of(enabled(user.getId())));
-        when(codeChecker.matches(user.getId(), SECRET, "000000")).thenReturn(false);
+        when(codeChecker.matchesCodeOrBackup(user.getId(), SECRET, "000000")).thenReturn(false);
 
         assertThatThrownBy(
                 () -> service.loginWithTwoFactor(new TwoFactorLoginCommand("challenge-1", "000000", IP)))
@@ -309,7 +310,7 @@ class LoginServiceTest {
         var user = TestUsers.user(UserStatus.SUSPENDED);
         when(challenges.find("challenge-1")).thenReturn(Optional.of(user.getId()));
         when(twoFactors.findByUserId(user.getId())).thenReturn(Optional.of(enabled(user.getId())));
-        when(codeChecker.matches(user.getId(), SECRET, "123456")).thenReturn(true);
+        when(codeChecker.matchesCodeOrBackup(user.getId(), SECRET, "123456")).thenReturn(true);
         when(users.findById(user.getId())).thenReturn(Optional.of(user));
 
         assertThatThrownBy(

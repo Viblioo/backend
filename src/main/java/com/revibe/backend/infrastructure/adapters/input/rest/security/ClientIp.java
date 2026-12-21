@@ -17,4 +17,13 @@ public final class ClientIp {
     public static String of(HttpServletRequest request) {
         return request.getRemoteAddr();
     }
+
+    /**
+     * Nombre del dispositivo para la lista de sesiones: la cabecera X-Device-Name que manda la app ("Pixel 8") o, si no
+     * viene, el User-Agent. Es texto del cliente: solo se enseña a su dueño.
+     */
+    public static String deviceName(HttpServletRequest request) {
+        String name = request.getHeader("X-Device-Name");
+        return name != null && !name.isBlank() ? name : request.getHeader("User-Agent");
+    }
 }

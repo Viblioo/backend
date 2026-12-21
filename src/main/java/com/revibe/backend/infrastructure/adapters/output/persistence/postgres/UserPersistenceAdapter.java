@@ -110,6 +110,15 @@ public class UserPersistenceAdapter implements UserRepositoryPort {
     }
 
     @Override
+    public void updateEmail(UUID userId, String email, Instant verifiedAt) {
+        try {
+            jpaRepository.updateEmail(userId, email, verifiedAt);
+        } catch (DataIntegrityViolationException ex) {
+            throw translate(ex);
+        }
+    }
+
+    @Override
     public Optional<User> findByIdForUpdate(UUID id) {
         return jpaRepository.findByIdForUpdate(id).map(mapper::toDomain);
     }

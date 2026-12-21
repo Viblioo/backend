@@ -1,6 +1,8 @@
 package com.revibe.backend.infrastructure.adapters.output.email;
 
 import com.revibe.backend.application.event.ActivationEmailRequestedEvent;
+import com.revibe.backend.application.event.EmailChangeCodeRequestedEvent;
+import com.revibe.backend.application.event.EmailChangedEvent;
 import com.revibe.backend.application.event.PasswordResetRequestedEvent;
 import com.revibe.backend.application.ports.output.auth.EmailSenderPort;
 import lombok.RequiredArgsConstructor;
@@ -41,6 +43,26 @@ public class AuthEmailListener {
             emailSender.sendPasswordReset(event.email(), event.code());
         } catch (RuntimeException e) {
             log.error("No se pudo enviar el email de recuperación a {}", event.email(), e);
+        }
+    }
+
+    @Async
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onEmailChangeCodeRequested(EmailChangeCodeRequestedEvent event) {
+        try {
+            emailSender.sendEmailChangeCode(event.newEmail(), event.code());
+        } catch (RuntimeException e) {
+            log.error("No se pudo enviar el código de cambio de email a {}", event.newEmail(), e);
+        }
+    }
+
+    @Async
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onEmailChanged(EmailChangedEvent event) {
+        try {
+            emailSender.sendEmailChanged(event.oldEmail(), event.newEmail());
+        } catch (RuntimeException e) {
+            log.error("No se pudo avisar del cambio de email a {}", event.oldEmail(), e);
         }
     }
 }

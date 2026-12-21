@@ -32,4 +32,11 @@ public class TwoFactorPersistenceAdapter implements TwoFactorRepositoryPort {
         entity.setEnabledAt(twoFactor.enabledAt());
         jpaRepository.save(entity); // id asignado: merge, que inserta o actualiza
     }
+
+    @Override
+    public void delete(UUID userId) {
+        if (jpaRepository.existsById(userId)) {
+            jpaRepository.deleteById(userId);
+        }
+    }
 }

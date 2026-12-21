@@ -65,6 +65,42 @@ public class EmailService implements EmailSenderPort {
         send(to, code + " es tu código de Revibe", email);
     }
 
+    @Override
+    public void sendEmailChangeCode(String to, String code) {
+        var email = EmailLayout.with(branding)
+                .preheader("Confirma tu nuevo email de Revibe")
+                .title("Confirma tu nuevo email")
+                .paragraph("Introduce este código en la app para usar esta dirección en tu cuenta de Revibe. Caduca "
+                        + "en 15 minutos.")
+                .code(code)
+                .note("Si no lo has pedido tú, ignora este correo: no cambiará nada.")
+                .render();
+
+        send(to, code + " es tu código de Revibe", email);
+    }
+
+    @Override
+    public void sendEmailChanged(String to, String newEmail) {
+        var email = EmailLayout.with(branding)
+                .preheader("El email de tu cuenta de Revibe ha cambiado")
+                .title("Tu email ha cambiado")
+                .paragraph("El email de tu cuenta de Revibe ahora es " + maskEmail(newEmail) + ". Desde ahora los "
+                        + "avisos y la recuperación de contraseña irán a esa dirección.")
+                .note("Si no has sido tú, recupera tu cuenta cuanto antes cambiando la contraseña.")
+                .render();
+
+        send(to, "El email de tu cuenta de Revibe ha cambiado", email);
+    }
+
+    /** "maria.lopez@gmail.com" -> "ma***@gmail.com": que el aviso no regale la dirección nueva a quien lea el viejo. */
+    static String maskEmail(String email) {
+        int at = email.indexOf('@');
+        if (at < 1) {
+            return "***";
+        }
+        return email.substring(0, Math.min(2, at)) + "***" + email.substring(at);
+    }
+
     private void send(String to, String subject, RenderedEmail email) {
         try {
             var message = mailSender.createMimeMessage();

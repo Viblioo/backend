@@ -3,6 +3,7 @@ package com.revibe.backend.infrastructure.adapters.output.redis;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.revibe.backend.application.ports.output.security.RateLimit;
+import com.revibe.backend.application.ports.output.security.SessionDevice;
 import com.revibe.backend.support.IntegrationTest;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -130,6 +131,42 @@ class RedisAdaptersIntegrationTest extends IntegrationTest {
             assertThat(sessions.resolve(t1)).isEmpty();
             assertThat(sessions.resolve(t3)).isEmpty();
             assertThat(redis.opsForSet().size("user-sessions:" + userId)).isEqualTo(1);
+        }
+
+        @Test
+        void listShowsDeviceAndMarksLastUse() {
+            var userId = newUser();
+            var old = sessions.create(userId, new SessionDevice("Pixel 8", "10.0.0.1"));
+            var current = sessions.create(userId, new SessionDevice(null, null));
+            sessions.resolve(old); // la usada más recientemente
+
+            var list = sessions.list(userId);
+
+            assertThat(list).hasSize(2);
+            assertThat(list.getFirst().id()).isEqualTo(sessions.idOf(old));
+            assertThat(list.getFirst().deviceName()).isEqualTo("Pixel 8");
+            assertThat(list.getFirst().ip()).isEqualTo("10.0.0.1");
+            assertThat(list.getFirst().createdAt()).isNotNull();
+            assertThat(list.get(1).id()).isEqualTo(sessions.idOf(current));
+            assertThat(list).noneMatch(s -> s.id().equals(old) || s.id().equals(current)); // nunca el token
+        }
+
+        @Test
+        void revokeByIdOnlyClosesYourOwnSession() {
+            var userId = newUser();
+            var other = newUser();
+            var token = sessions.create(userId);
+            String id = sessions.idOf(token);
+
+            assertThat(sessions.revokeById(other, id)).isFalse();
+            assertThat(sessions.resolve(token)).contains(userId);
+
+            assertThat(sessions.revokeById(userId, id)).isTrue();
+            assertThat(sessions.resolve(token)).isEmpty();
+            assertThat(redis.hasKey("session-meta:" + redis.opsForSet().members("user-sessions:" + userId)))
+                    .isFalse();
+            assertThat(sessions.list(userId)).isEmpty();
+            assertThat(sessions.revokeById(userId, id)).isFalse();
         }
 
         @Test
