@@ -8,9 +8,11 @@ import com.revibe.backend.domain.model.Expense;
 import java.time.Clock;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class DeleteExpenseService implements DeleteExpenseUseCase {
@@ -28,5 +30,6 @@ public class DeleteExpenseService implements DeleteExpenseUseCase {
         expense.delete(Instant.now(clock));
         expenseRepository.save(expense);
         chatNotifier.expenseDeleted(expense, command.actorId());
+        log.info("Gasto {} del evento {} borrado por {}", command.expenseId(), command.eventId(), command.actorId());
     }
 }

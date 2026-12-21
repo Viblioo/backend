@@ -41,8 +41,10 @@ public class ActivateAccountService implements ActivateAccountUseCase {
         if (activated) {
             String payload = "{\"userId\":\"%s\"}".formatted(userId);
             outboxRepository.save(OutboxEvent.pending(OutboxEventType.USER_REGISTERED, payload));
+            log.info("Cuenta {} activada", userId);
         } else if (!isActive(userId)) {
             // Ya activa (el escáner del correo abrió el enlace antes, o un segundo clic) es un éxito; lo demás no
+            log.info("Enlace de activación de {} rechazado: la cuenta no está pendiente ni activa", userId);
             throw new InvalidActivationCodeException();
         }
     }

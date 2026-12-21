@@ -14,9 +14,11 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class CreatePostService implements CreatePostUseCase {
@@ -39,6 +41,9 @@ public class CreatePostService implements CreatePostUseCase {
                 command.lon(), command.photoIds(), command.coverPhotoId());
         List<Photo> photos = postPhotos.requireFromAlbum(event.getId(), post.getPhotoIds());
 
-        return postPhotos.toView(postRepository.save(post), photos, command.userId());
+        Post saved = postRepository.save(post);
+        log.info("Publicación {} creada por {} en el evento {} ({} fotos)", saved.getId(), command.userId(),
+                event.getId(), saved.getPhotoIds().size());
+        return postPhotos.toView(saved, photos, command.userId());
     }
 }

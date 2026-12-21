@@ -20,9 +20,11 @@ import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class TwoFactorService implements TwoFactorUseCase {
@@ -62,6 +64,7 @@ public class TwoFactorService implements TwoFactorUseCase {
         checkTotp(userId, pending.secret(), code, false);
 
         twoFactors.save(pending.enable(clock.instant()));
+        log.info("2FA activada para {}", userId);
         return backupCodes.regenerate(userId);
     }
 
@@ -85,6 +88,7 @@ public class TwoFactorService implements TwoFactorUseCase {
 
         twoFactors.delete(userId);
         backupCodes.deleteAll(userId);
+        log.info("2FA desactivada para {}", userId);
     }
 
     @Override
@@ -94,6 +98,7 @@ public class TwoFactorService implements TwoFactorUseCase {
                 .filter(TwoFactor::isEnabled)
                 .orElseThrow(InvalidTwoFactorStateException::notEnabled);
         checkTotp(userId, enabled.secret(), code, false);
+        log.info("Códigos de respaldo de la 2FA regenerados para {}", userId);
         return backupCodes.regenerate(userId);
     }
 
@@ -103,6 +108,7 @@ public class TwoFactorService implements TwoFactorUseCase {
         checkNotBlocked(rateLimiter, RateLimit.CHANGE_PASSWORD_FAILURES_PER_USER, limitKey);
         if (PasswordPolicy.exceedsMaxBytes(password) || !passwordHasher.matches(password, storedHash)) {
             rateLimiter.recordFailure(RateLimit.CHANGE_PASSWORD_FAILURES_PER_USER, limitKey);
+            log.warn("Contraseña incorrecta al gestionar la 2FA de {}", userId);
             throw new InvalidUserDataException("password", "La contraseña no es correcta");
         }
         rateLimiter.reset(RateLimit.CHANGE_PASSWORD_FAILURES_PER_USER, limitKey);
@@ -116,6 +122,7 @@ public class TwoFactorService implements TwoFactorUseCase {
                 : codeChecker.matches(userId, secret, code);
         if (!ok) {
             rateLimiter.recordFailure(RateLimit.TWO_FACTOR_FAILURES_PER_USER, limitKey);
+            log.warn("Código 2FA incorrecto de {}", userId);
             // 400 y no 401: un 401 haría creer a la app que la sesión ha caducado
             throw new InvalidUserDataException("code", "El código no es correcto");
         }

@@ -3,6 +3,7 @@ package com.revibe.backend.infrastructure.adapters.output.email;
 import com.revibe.backend.application.ports.output.auth.EmailSenderPort;
 import jakarta.mail.MessagingException;
 import java.nio.charset.StandardCharsets;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.MailSendException;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -13,6 +14,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 /**
  * Un metodo por email: cada uno junta bloques de EmailLayout y lo envía por SMTP (Brevo) con Spring Mail.
  */
+@Slf4j
 @Component
 public class EmailService implements EmailSenderPort {
 
@@ -115,8 +117,11 @@ public class EmailService implements EmailSenderPort {
                 helper.addInline(image.getKey(), image.getValue());
             }
             mailSender.send(message);
+            // Sin el asunto: en los de código lleva el código
+            log.info("Email enviado a {}", maskEmail(to));
         } catch (MessagingException e) {
-            throw new MailSendException("No se pudo construir el email: " + subject, e);
+            // Sin el asunto: acabaría en los logs, y en los de código lleva el código
+            throw new MailSendException("No se pudo construir el email", e);
         }
     }
 }

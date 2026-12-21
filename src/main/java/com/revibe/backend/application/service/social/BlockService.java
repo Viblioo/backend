@@ -11,9 +11,11 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class BlockService implements BlockUseCase {
@@ -46,6 +48,7 @@ public class BlockService implements BlockUseCase {
             followGraph.stopFollowing(targetId, userId);
             cancelPending(userId, targetId);
             cancelPending(targetId, userId);
+            log.info("{} bloquea a {}", userId, targetId);
         }
     }
 
@@ -55,6 +58,7 @@ public class BlockService implements BlockUseCase {
         // Si no estaba bloqueado no se apunta nada en el outbox
         if (blockRepository.delete(command.userId(), command.targetId())) {
             outbox.unblocked(command.userId(), command.targetId());
+            log.info("{} desbloquea a {}", command.userId(), command.targetId());
         }
     }
 

@@ -11,9 +11,11 @@ import com.revibe.backend.application.ports.output.user.UserRepositoryPort;
 import com.revibe.backend.domain.model.UserStatus;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ResendActivationService implements ResendActivationUseCase {
@@ -37,6 +39,7 @@ public class ResendActivationService implements ResendActivationUseCase {
                     // Los códigos anteriores siguen valiendo hasta que caduquen: cualquiera de ellos activa la cuenta
                     var code = activationCodes.create(user.getId());
                     events.publishEvent(new ActivationEmailRequestedEvent(user.getEmail(), code));
+                    log.info("Reenviado el email de activación a {}", user.getId());
                 });
     }
 }

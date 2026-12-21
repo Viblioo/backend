@@ -84,6 +84,8 @@ class ReportServiceTest {
                 users, limiter, Clock.fixed(NOW, ZoneOffset.UTC));
         lenient().when(limiter.tryAcquire(any(), any())).thenReturn(Optional.empty());
         lenient().when(participants.findStatus(any(), any())).thenReturn(Optional.empty());
+        lenient().when(reports.saveOrGetOpen(any(), any(), any()))
+                .thenReturn(new ReportResult(UUID.randomUUID(), NOW, true));
     }
 
     @Test

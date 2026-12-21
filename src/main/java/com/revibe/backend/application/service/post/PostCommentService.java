@@ -19,11 +19,13 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 public class PostCommentService implements PostCommentUseCase {
 
@@ -56,6 +58,7 @@ public class PostCommentService implements PostCommentUseCase {
         Post post = access.requireVisible(postId, userId);
         PostComment comment = commentRepository.save(PostComment.create(post.getId(), userId, body));
         PublicUser author = userQuery.findActive(userId).orElseThrow(UserNotFoundException::new);
+        log.info("Comentario {} de {} en la publicación {}", comment.getId(), userId, postId);
         return toView(comment, postPhotos.toCard(author), userId, post.getAuthorId());
     }
 
@@ -100,6 +103,7 @@ public class PostCommentService implements PostCommentUseCase {
         Post post = postRepository.findById(postId).orElseThrow(PostNotFoundException::new);
         comment.checkCanDelete(userId, post.getAuthorId());
         commentRepository.delete(comment.getId());
+        log.info("Comentario {} de la publicación {} borrado por {}", comment.getId(), postId, userId);
     }
 
     private static CommentView toView(PostComment comment, UserCardView author, UUID viewerId, UUID postAuthorId) {

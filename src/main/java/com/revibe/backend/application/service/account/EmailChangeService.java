@@ -16,10 +16,12 @@ import java.time.Clock;
 import java.util.Locale;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class EmailChangeService implements EmailChangeUseCase {
@@ -54,6 +56,7 @@ public class EmailChangeService implements EmailChangeUseCase {
 
         String code = codes.create(userId, email);
         events.publishEvent(new EmailChangeCodeRequestedEvent(email, code));
+        log.info("Cambio de email pedido por {}: código enviado a la dirección nueva", userId);
     }
 
     @Override
@@ -66,6 +69,7 @@ public class EmailChangeService implements EmailChangeUseCase {
         // Si entre medias otra cuenta se ha quedado con el email, la UNIQUE da 409
         userRepository.updateEmail(userId, email, clock.instant());
         events.publishEvent(new EmailChangedEvent(user.getEmail(), email));
+        log.info("Email de {} cambiado", userId);
         return email;
     }
 

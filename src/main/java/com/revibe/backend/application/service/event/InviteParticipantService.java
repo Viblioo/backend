@@ -31,6 +31,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
@@ -41,6 +42,7 @@ import org.springframework.transaction.annotation.Transactional;
  * quién no, con el motivo. Las invitaciones no ocupan plaza (el aforo se comprueba en join) y no van al outbox: el
  * grafo solo sigue a quien se une.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class InviteParticipantService implements InviteParticipantUseCase {
@@ -97,6 +99,8 @@ public class InviteParticipantService implements InviteParticipantUseCase {
                     .with(NotificationRequest.DATA_EVENT_TITLE, event.getTitle()));
         }
 
+        log.info("{} invita al evento {}: {} invitados, {} omitidos", inviterId, event.getId(), invited.size(),
+                skipped.size());
         return new InviteParticipantResult(invited, skipped);
     }
 

@@ -18,11 +18,13 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Todo lo que cambia follows coge antes el candado de la pareja (ver {@link SocialLockPort}). */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class FollowService implements FollowUseCase {
@@ -57,6 +59,7 @@ public class FollowService implements FollowUseCase {
             FollowRequest request = requestRepository.save(FollowRequest.pending(userId, targetId));
             events.publishEvent(NotificationRequest.fromUser(NotificationType.FOLLOW_REQUEST, targetId, userId)
                     .with(NotificationRequest.DATA_REQUEST_ID, request.getId().toString()));
+            log.info("{} pide seguir a {} (cuenta privada)", userId, targetId);
             return FollowOutcome.REQUESTED;
         }
 
@@ -68,6 +71,7 @@ public class FollowService implements FollowUseCase {
         });
         followGraph.startFollowing(userId, targetId);
         events.publishEvent(NotificationRequest.fromUser(NotificationType.FOLLOW, targetId, userId));
+        log.info("{} sigue a {}", userId, targetId);
         return FollowOutcome.FOLLOWING;
     }
 
@@ -78,6 +82,7 @@ public class FollowService implements FollowUseCase {
         if (!followGraph.stopFollowing(command.userId(), command.targetId())) {
             throw SocialRelationNotFoundException.follow();
         }
+        log.info("{} deja de seguir a {}", command.userId(), command.targetId());
     }
 
     @Override
@@ -87,6 +92,7 @@ public class FollowService implements FollowUseCase {
         if (!followGraph.stopFollowing(command.targetId(), command.userId())) {
             throw SocialRelationNotFoundException.follower();
         }
+        log.info("{} quita a {} de sus seguidores", command.userId(), command.targetId());
     }
 
     @Override

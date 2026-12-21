@@ -16,10 +16,12 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Registrar un pago entre dos personas del plan. Se puede también en un plan cancelado: las deudas siguen. */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class CreateSettlementService implements CreateSettlementUseCase {
@@ -61,6 +63,9 @@ public class CreateSettlementService implements CreateSettlementUseCase {
         if (!saved.isPending()) {
             chatNotifier.settlementConfirmed(saved, currency);
         }
+        log.info("Pago {} registrado en el evento {} por {} ({} -> {}, {} céntimos, {})", saved.getId(),
+                saved.getEventId(), command.actorId(), saved.getFromUserId(), saved.getToUserId(),
+                saved.getAmountCents(), saved.isPending() ? "pendiente" : "confirmado");
         return new CreateSettlementResult(saved, currency, true);
     }
 }
