@@ -3,6 +3,7 @@ package com.revibe.backend.domain.model;
 import com.revibe.backend.domain.exception.AlbumLimitExceededException;
 import com.revibe.backend.domain.exception.InvalidPhotoException;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -25,12 +26,17 @@ import org.jspecify.annotations.Nullable;
  *            subidas sin confirmar que puede tener a la vez una persona en un álbum
  * @param maxPerRequest
  *            URLs que se pueden pedir de una vez
+ * @param captureMaxAge
+ *            cuánto puede haber pasado desde que se hizo la foto o el vídeo hasta que se pide subirlo
  */
 public record PhotoUploadRules(Set<String> allowedContentTypes, long maxPhotoBytes, long maxVideoBytes,
-        Duration maxVideoDuration, int maxPendingPerUser, int maxPerRequest) {
+        Duration maxVideoDuration, int maxPendingPerUser, int maxPerRequest, Duration captureMaxAge) {
 
     /** Margen sobre la duración máxima al leerla del fichero: el contenedor puede durar unos ms más que lo grabado. */
     public static final Duration VIDEO_DURATION_TOLERANCE = Duration.ofSeconds(1);
+
+    /** Margen por si el reloj del móvil va algo adelantado respecto al del servidor. */
+    public static final Duration CLOCK_SKEW = Duration.ofMinutes(1);
 
     /** La portada de un vídeo es un fotograma: con 2 MB sobra. */
     public static final long MAX_POSTER_BYTES = 2L * 1024 * 1024;
@@ -97,6 +103,27 @@ public record PhotoUploadRules(Set<String> allowedContentTypes, long maxPhotoByt
                     "La portada del vídeo ocupa más de " + megabytes(MAX_POSTER_BYTES) + " MB o está vacía");
         }
         return type;
+    }
+
+    /**
+     * Solo cosas hechas con la cámara de la app durante el plan: ni fotos de la galería ni de antes de empezar. La hora
+     * la pone la app, así que esto frena a la app normal; el freno de verdad es que la app no ofrece la galería.
+     */
+    public void checkCapturedAt(@Nullable
+    Instant capturedAt, Instant startsAt, Instant endsAt, Instant now) {
+        if (capturedAt == null) {
+            throw new InvalidPhotoException("capturedAt", "Falta cuándo se hizo la foto o el vídeo");
+        }
+        if (capturedAt.isAfter(now.plus(CLOCK_SKEW))) {
+            throw new InvalidPhotoException("capturedAt", "La hora de la foto o el vídeo está en el futuro");
+        }
+        if (capturedAt.isBefore(startsAt) || capturedAt.isAfter(endsAt)) {
+            throw new InvalidPhotoException("capturedAt", "Solo se pueden subir fotos y vídeos hechos durante el plan");
+        }
+        if (capturedAt.isBefore(now.minus(captureMaxAge).minus(CLOCK_SKEW))) {
+            throw new InvalidPhotoException("capturedAt",
+                    "Solo se pueden subir fotos y vídeos recién hechos con la cámara de ReVibe");
+        }
     }
 
     /** La duración leída del fichero cabe en el máximo (con el margen del contenedor). */

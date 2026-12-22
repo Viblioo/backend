@@ -70,9 +70,9 @@ public class AlbumController {
         return ResponseEntity.ok(AlbumResponse.from(page));
     }
 
-    @Operation(summary = "Pedir subida de fotos y vídeos", description = "Reserva de 1 a 10 fotos o vídeos (MP4 de hasta 30 s) y devuelve una URL firmada por cada uno, en el mismo orden; los vídeos traen además la de su portada. Solo entre el inicio y el fin del plan. Después: PUT de los bytes a uploadUrl (y de la portada a poster.uploadUrl) con las cabeceras indicadas y confirmar.")
+    @Operation(summary = "Pedir subida de fotos y vídeos", description = "Reserva de 1 a 10 fotos o vídeos (MP4 de hasta 30 s) y devuelve una URL firmada por cada uno, en el mismo orden; los vídeos traen además la de su portada. Solo entre el inicio y el fin del plan y con fotos o vídeos recién hechos con la cámara de la app (capturedAt). Después: PUT de los bytes a uploadUrl (y de la portada a poster.uploadUrl) con las cabeceras indicadas y confirmar.")
     @ApiResponse(responseCode = "201", description = "Una subida por foto o vídeo")
-    @ApiResponse(responseCode = "400", description = "Tipo, tamaño, duración o portada no válidos, o más de 10", content = @Content(mediaType = "application/problem+json"))
+    @ApiResponse(responseCode = "400", description = "Tipo, tamaño, duración, portada u hora (capturedAt) no válidos, o más de 10", content = @Content(mediaType = "application/problem+json"))
     @ApiResponse(responseCode = "401", description = "Sin token o token no válido")
     @ApiResponse(responseCode = "403", description = "No participas en el evento", content = @Content(mediaType = "application/problem+json"))
     @ApiResponse(responseCode = "404", description = "El evento no existe", content = @Content(mediaType = "application/problem+json"))

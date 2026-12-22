@@ -52,6 +52,8 @@ public class RequestPhotoUploadService implements RequestPhotoUploadUseCase {
         PhotoUploadRules rules = settings.rules();
         List<PhotoFileSpec> files = command.files() == null ? List.of() : command.files();
         rules.checkBatchSize(files.size());
+        // Solo cosas hechas con la cámara de la app durante el plan, nada de la galería del móvil
+        files.forEach(file -> rules.checkCapturedAt(file.capturedAt(), event.getStartsAt(), event.getEndsAt(), now));
 
         rateLimiter.tryAcquire(RateLimit.ALBUM_UPLOAD_REQUESTS_PER_USER, command.userId().toString())
                 .ifPresent(wait -> {

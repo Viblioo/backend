@@ -148,6 +148,10 @@ class AlbumHttpIntegrationTest extends IntegrationTest {
                 .content("{\"files\":[{\"contentType\":\"image/gif\",\"sizeBytes\":100,\"capturedAt\":\""
                         + Instant.now() + "\"}]}"))
                 .andExpect(status().isBadRequest());
+        // Sin capturedAt (p. ej. una foto de la galería) no se acepta
+        call(friend, post("/api/v1/events/{id}/album/uploads", eventId).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"files\":[{\"contentType\":\"image/jpeg\",\"sizeBytes\":100}]}"))
+                .andExpect(status().isBadRequest());
         // Un vídeo de más de 30 s
         call(friend, post("/api/v1/events/{id}/album/uploads", eventId).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"files\":[{\"contentType\":\"video/mp4\",\"sizeBytes\":1000,\"durationMs\":31000,"

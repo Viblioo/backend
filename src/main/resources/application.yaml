@@ -113,6 +113,7 @@ revibe:
     max-video-seconds: 30
     max-pending-per-user: 20
     max-per-request: 10
+    capture-max-age-minutes: 10
     pending-ttl-minutes: 60
     page-size-default: 30
     page-size-max: 100

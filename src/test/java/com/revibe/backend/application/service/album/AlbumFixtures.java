@@ -29,7 +29,7 @@ final class AlbumFixtures {
 
     static AlbumSettings settings() {
         return new AlbumSettings("image/jpeg, image/png,image/webp,image/heic,video/mp4", 15 * 1024 * 1024,
-                40 * 1024 * 1024, 30, 20, 10, 60, 30, 100, 200);
+                40 * 1024 * 1024, 30, 20, 10, 10, 60, 30, 100, 200);
     }
 
     static Event event(UUID eventId, EventStatus status) {

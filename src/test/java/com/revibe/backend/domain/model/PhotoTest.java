@@ -23,7 +23,9 @@ class PhotoTest {
     private static final String HASH = "LEHV6nWB2yk8pyo0adR*.7kCMdnj";
     private static final PhotoUploadRules RULES = new PhotoUploadRules(
             Set.of("image/jpeg", "image/png", "image/webp", "image/heic", "video/mp4"), 15 * 1024 * 1024,
-            40 * 1024 * 1024, Duration.ofSeconds(30), 20, 10);
+            40 * 1024 * 1024, Duration.ofSeconds(30), 20, 10, Duration.ofMinutes(10));
+    private static final Instant STARTS = NOW.minusSeconds(3600);
+    private static final Instant ENDS = NOW.plusSeconds(3600);
 
     private final UUID eventId = UUID.randomUUID();
     private final UUID albumId = UUID.randomUUID();
@@ -102,6 +104,23 @@ class PhotoTest {
         assertThat(RULES.acceptsVideoDuration(31_000)).isTrue();
         assertThat(RULES.acceptsVideoDuration(31_001)).isFalse();
         assertThat(RULES.acceptsVideoDuration(0)).isFalse();
+    }
+
+    @Test
+    void onlyMediaJustTakenDuringThePlan() {
+        assertThatCode(() -> RULES.checkCapturedAt(NOW.minusSeconds(30), STARTS, ENDS, NOW))
+                .doesNotThrowAnyException();
+        // El reloj del móvil puede ir un poco adelantado
+        assertThatCode(() -> RULES.checkCapturedAt(NOW.plusSeconds(30), STARTS, ENDS, NOW))
+                .doesNotThrowAnyException();
+
+        for (Instant bad : new Instant[]{null, NOW.plusSeconds(120), STARTS.minusSeconds(1),
+                NOW.minus(Duration.ofMinutes(12))}) {
+            assertThatThrownBy(() -> RULES.checkCapturedAt(bad, STARTS, ENDS, NOW)).as(String.valueOf(bad))
+                    .isInstanceOf(InvalidPhotoException.class)
+                    .extracting("field")
+                    .isEqualTo("capturedAt");
+        }
     }
 
     @Test
@@ -225,7 +244,8 @@ class PhotoTest {
 
     @Test
     void rulesRejectTypesWithoutExtension() {
-        assertThatThrownBy(() -> new PhotoUploadRules(Set.of("image/gif"), 1, 1, Duration.ofSeconds(1), 1, 1))
+        assertThatThrownBy(() -> new PhotoUploadRules(Set.of("image/gif"), 1, 1, Duration.ofSeconds(1), 1, 1,
+                Duration.ofMinutes(1)))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

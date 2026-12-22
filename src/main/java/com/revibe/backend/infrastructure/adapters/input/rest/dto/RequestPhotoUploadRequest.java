@@ -25,7 +25,7 @@ public record RequestPhotoUploadRequest(
             @Schema(example = "2483120", description = "Tamaño exacto en bytes de lo que se va a subir") @NotNull @Positive
             Long sizeBytes,
 
-            @Schema(example = "2026-12-12T21:14:05Z", description = "Cuándo se hizo con la cámara de la app")
+            @Schema(example = "2026-12-12T21:14:05Z", description = "Cuándo se hizo con la cámara de la app. Tiene que ser durante el plan y de hace menos de 10 minutos: no se aceptan fotos ni vídeos de la galería") @NotNull
             Instant capturedAt,
 
             @Schema(example = "12400", description = "Solo vídeos: duración en milisegundos (máximo 30 s). Al confirmar se comprueba con el fichero")

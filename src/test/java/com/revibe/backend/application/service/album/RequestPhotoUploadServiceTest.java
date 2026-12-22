@@ -192,6 +192,21 @@ class RequestPhotoUploadServiceTest {
     }
 
     @Test
+    void photosNotTakenWithTheCameraDuringThePlanAreRefused() {
+        givenMember(EventStatus.ACTIVE);
+
+        // Sin hora, de antes de empezar el plan, o de hace más de 10 minutos (sacada de la galería)
+        for (Instant capturedAt : new Instant[]{null, STARTS.minusSeconds(60), DURING.minus(Duration.ofMinutes(12))}) {
+            assertThatThrownBy(() -> service(DURING).request(command(PhotoFileSpec.photo("image/jpeg", 1000,
+                    capturedAt)))).as(String.valueOf(capturedAt))
+                    .isInstanceOf(InvalidPhotoException.class)
+                    .extracting("field")
+                    .isEqualTo("capturedAt");
+        }
+        verifyNoInteractions(albumRepository, photoRepository, fileStorage);
+    }
+
+    @Test
     void tooManyRequestsInAMinute() {
         givenMember(EventStatus.ACTIVE);
         when(rateLimiter.tryAcquire(RateLimit.ALBUM_UPLOAD_REQUESTS_PER_USER, me.toString()))
