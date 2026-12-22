@@ -83,6 +83,27 @@ public class S3FileStorageAdapter implements FileStoragePort {
     }
 
     @Override
+    public byte[] readRange(String key, long offset, int length) {
+        if (length < 1 || offset < 0) {
+            return new byte[0];
+        }
+        try {
+            return s3.getObjectAsBytes(builder -> builder.bucket(properties.bucket())
+                    .key(key)
+                    .range("bytes=" + offset + "-" + (offset + length - 1)))
+                    .asByteArray();
+        } catch (NoSuchKeyException e) {
+            return new byte[0];
+        } catch (S3Exception e) {
+            // 416: el offset está más allá del final del fichero
+            if (e.statusCode() == 404 || e.statusCode() == 416) {
+                return new byte[0];
+            }
+            throw e;
+        }
+    }
+
+    @Override
     public void delete(String key) {
         // DELETE en S3 es idempotente: si ya no existe, no falla
         s3.deleteObject(builder -> builder.bucket(properties.bucket()).key(key));
