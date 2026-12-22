@@ -93,8 +93,11 @@ revibe:
     page-size-max: 100
     body-max-length: 2000
   album:
-    allowed-content-types: image/jpeg,image/png,image/webp,image/heic
+    # Fotos y vídeos MP4. No hay límite de cuántos por álbum ni por persona
+    allowed-content-types: image/jpeg,image/png,image/webp,image/heic,video/mp4
     max-photo-bytes: 15728640 # 15 MB; la app comprime a 2048 px antes de subir
+    max-video-bytes: 41943040 # 40 MB; la app graba a 720p y unos 2,5 Mbps (30 s ≈ 10 MB)
+    max-video-seconds: 30
     max-pending-per-user: 20
     max-per-request: 10
     # Tiempo para confirmar una subida desde que se pidió; después la limpia el job.

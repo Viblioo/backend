@@ -21,6 +21,7 @@ import com.revibe.backend.application.ports.output.album.PhotoSummary;
 import com.revibe.backend.application.ports.output.storage.FileStoragePort;
 import com.revibe.backend.application.service.event.EventMemberAccess;
 import com.revibe.backend.domain.model.AlbumPhase;
+import com.revibe.backend.domain.model.MediaType;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -91,6 +92,22 @@ class GetAlbumServiceTest {
         assertThat(page.phase()).isEqualTo(AlbumPhase.REVEALED);
         assertThat(page.photos().getFirst().url()).isEqualTo("https://signed/" + photo.storageKey());
         assertThat(page.photos().getFirst().uploader().avatarUrl()).isEqualTo("https://signed/avatars/ana.jpg");
+    }
+
+    @Test
+    void videosShowTheirDurationButNoPosterUntilTheEnd() {
+        PhotoSummary video = AlbumFixtures.videoSummary(friend, DURING.minusSeconds(5));
+        when(photoQuery.findGallery(albumId, me, null, 31)).thenReturn(List.of(video));
+
+        GalleryPhotoView during = service(DURING).get(new GetAlbumQuery(eventId, me, null, null)).photos().getFirst();
+        assertThat(during.mediaType()).isEqualTo(MediaType.VIDEO);
+        assertThat(during.durationMs()).isEqualTo(12_000);
+        assertThat(during.url()).isNull();
+        assertThat(during.posterUrl()).isNull();
+
+        GalleryPhotoView after = service(ENDS).get(new GetAlbumQuery(eventId, me, null, null)).photos().getFirst();
+        assertThat(after.url()).isEqualTo("https://signed/" + video.storageKey());
+        assertThat(after.posterUrl()).isEqualTo("https://signed/" + video.posterKey());
     }
 
     @Test

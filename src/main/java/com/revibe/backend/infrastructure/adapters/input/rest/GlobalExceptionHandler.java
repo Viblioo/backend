@@ -381,7 +381,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(InvalidPhotoException.class)
     public ProblemDetail handleInvalidPhoto(InvalidPhotoException ex) {
-        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Datos de la foto no válidos");
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,
+                "Datos de la foto o el vídeo no válidos");
         pd.setTitle("Validación fallida");
         pd.setProperty("errors", Map.of(ex.getField(), ex.getMessage()));
         return pd;

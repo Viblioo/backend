@@ -31,6 +31,7 @@ import com.revibe.backend.domain.exception.AlbumNotOpenException;
 import com.revibe.backend.domain.exception.InvalidPhotoException;
 import com.revibe.backend.domain.exception.TooManyRequestsException;
 import com.revibe.backend.domain.model.EventStatus;
+import com.revibe.backend.domain.model.MediaType;
 import com.revibe.backend.domain.model.ParticipantRole;
 import com.revibe.backend.domain.model.Photo;
 import com.revibe.backend.domain.model.PhotoStatus;
@@ -84,7 +85,8 @@ class RequestPhotoUploadServiceTest {
                         Map.of("Content-Type", inv.getArgument(1)), DURING.plusSeconds(900)));
 
         List<PhotoUploadTicket> tickets = service(DURING).request(command(
-                new PhotoFileSpec("image/jpeg", 2_000_000), new PhotoFileSpec("image/heic", 3_000_000)));
+                PhotoFileSpec.photo("image/jpeg", 2_000_000, DURING), PhotoFileSpec.photo("image/heic", 3_000_000,
+                        DURING)));
 
         assertThat(tickets).extracting(PhotoUploadTicket::photoId).containsExactly(first, second);
         assertThat(tickets.get(0).upload().url())
@@ -139,7 +141,7 @@ class RequestPhotoUploadServiceTest {
         when(idGenerator.next()).thenReturn(UUID.randomUUID());
         givenNotRateLimited();
 
-        assertThatThrownBy(() -> service(DURING).request(command(new PhotoFileSpec("image/gif", 10))))
+        assertThatThrownBy(() -> service(DURING).request(command(PhotoFileSpec.photo("image/gif", 10, DURING))))
                 .isInstanceOf(InvalidPhotoException.class);
         verify(photoRepository, never()).saveAll(any());
     }
@@ -156,6 +158,37 @@ class RequestPhotoUploadServiceTest {
                 .isInstanceOf(AlbumLimitExceededException.class);
         verify(photoRepository, never()).saveAll(any());
         verifyNoInteractions(fileStorage);
+    }
+
+    @Test
+    void videoGetsAnUrlForItselfAndAnotherForItsPoster() {
+        givenMember(EventStatus.ACTIVE);
+        when(albumRepository.lockOrCreate(eventId, DURING)).thenReturn(AlbumFixtures.album(albumId, eventId));
+        UUID id = UUID.randomUUID();
+        when(idGenerator.next()).thenReturn(id);
+        givenNotRateLimited();
+        when(fileStorage.createUploadUrl(anyString(), anyString(), anyLong()))
+                .thenAnswer(inv -> new PresignedUpload("https://s3/" + inv.getArgument(0), "PUT",
+                        Map.of("Content-Type", inv.getArgument(1)), DURING.plusSeconds(900)));
+
+        PhotoUploadTicket ticket = service(DURING)
+                .request(command(new PhotoFileSpec("video/mp4", 9_000_000, 12_400, "image/jpeg", 80_000L, DURING)))
+                .getFirst();
+
+        assertThat(ticket.upload().url()).isEqualTo("https://s3/events/" + eventId + "/photos/" + id + ".mp4");
+        assertThat(ticket.posterUpload()).isNotNull();
+        assertThat(ticket.posterUpload().url())
+                .isEqualTo("https://s3/events/" + eventId + "/photos/" + id + "-poster.jpg");
+        verify(fileStorage).createUploadUrl("events/" + eventId + "/photos/" + id + "-poster.jpg", "image/jpeg",
+                80_000L);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<Photo>> saved = ArgumentCaptor.forClass(List.class);
+        verify(photoRepository).saveAll(saved.capture());
+        Photo video = saved.getValue().getFirst();
+        assertThat(video.getMediaType()).isEqualTo(MediaType.VIDEO);
+        assertThat(video.getDurationMs()).isEqualTo(12_400);
+        assertThat(video.getCapturedAt()).isEqualTo(DURING);
     }
 
     @Test
@@ -184,7 +217,7 @@ class RequestPhotoUploadServiceTest {
     }
 
     private static PhotoFileSpec jpeg() {
-        return new PhotoFileSpec("image/jpeg", 1000);
+        return PhotoFileSpec.photo("image/jpeg", 1000, DURING);
     }
 
     private RequestPhotoUploadService service(Instant now) {

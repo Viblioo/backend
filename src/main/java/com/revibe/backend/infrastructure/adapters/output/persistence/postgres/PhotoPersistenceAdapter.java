@@ -4,6 +4,7 @@ import static com.revibe.backend.infrastructure.adapters.output.persistence.post
 import static com.revibe.backend.infrastructure.adapters.output.persistence.postgres.ExpensePersistenceAdapter.timestamp;
 
 import com.revibe.backend.application.ports.output.album.PhotoRepositoryPort;
+import com.revibe.backend.domain.model.MediaType;
 import com.revibe.backend.domain.model.Photo;
 import com.revibe.backend.domain.model.PhotoStatus;
 import java.sql.ResultSet;
@@ -17,14 +18,14 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
-/** photo con SQL a mano. El status va en minúsculas en la BD (PhotoStatus.dbValue). */
+/** photo con SQL a mano. El status y media_type van en minúsculas en la BD (dbValue). */
 @Component
 @RequiredArgsConstructor
 public class PhotoPersistenceAdapter implements PhotoRepositoryPort {
 
     private static final String COLUMNS = """
             id, album_id, uploader_id, storage_key, content_type, size_bytes, width, height, blur_hash, status,
-            like_count, comment_count, created_at, uploaded_at""";
+            like_count, comment_count, created_at, uploaded_at, media_type, duration_ms, poster_key, captured_at""";
 
     private final JdbcClient jdbc;
 
@@ -33,8 +34,9 @@ public class PhotoPersistenceAdapter implements PhotoRepositoryPort {
         for (Photo photo : photos) {
             jdbc.sql("""
                     INSERT INTO photo (id, album_id, uploader_id, storage_key, content_type, size_bytes, status,
-                                       created_at)
-                    VALUES (:id, :albumId, :uploaderId, :storageKey, :contentType, :sizeBytes, :status, :createdAt)
+                                       created_at, media_type, duration_ms, poster_key, captured_at)
+                    VALUES (:id, :albumId, :uploaderId, :storageKey, :contentType, :sizeBytes, :status, :createdAt,
+                            :mediaType, :durationMs, :posterKey, :capturedAt)
                     """)
                     .param("id", photo.getId())
                     .param("albumId", photo.getAlbumId())
@@ -44,6 +46,10 @@ public class PhotoPersistenceAdapter implements PhotoRepositoryPort {
                     .param("sizeBytes", Math.toIntExact(photo.getSizeBytes()))
                     .param("status", photo.getStatus().dbValue())
                     .param("createdAt", timestamp(photo.getCreatedAt()))
+                    .param("mediaType", photo.getMediaType().dbValue())
+                    .param("durationMs", photo.getDurationMs())
+                    .param("posterKey", photo.getPosterKey())
+                    .param("capturedAt", timestamp(photo.getCapturedAt()))
                     .update();
         }
     }
@@ -73,7 +79,7 @@ public class PhotoPersistenceAdapter implements PhotoRepositoryPort {
         jdbc.sql("""
                 UPDATE photo
                    SET status = :status, width = :width, height = :height, blur_hash = :blurHash,
-                       uploaded_at = :uploadedAt
+                       uploaded_at = :uploadedAt, duration_ms = :durationMs
                  WHERE id = :id
                 """)
                 .param("id", photo.getId())
@@ -82,6 +88,7 @@ public class PhotoPersistenceAdapter implements PhotoRepositoryPort {
                 .param("height", photo.getHeight())
                 .param("blurHash", photo.getBlurHash())
                 .param("uploadedAt", timestamp(photo.getUploadedAt()))
+                .param("durationMs", photo.getDurationMs())
                 .update();
     }
 
@@ -139,6 +146,10 @@ public class PhotoPersistenceAdapter implements PhotoRepositoryPort {
                 rs.getInt("like_count"),
                 rs.getInt("comment_count"),
                 instant(rs, "created_at"),
-                instant(rs, "uploaded_at"));
+                instant(rs, "uploaded_at"),
+                MediaType.fromDb(rs.getString("media_type")),
+                rs.getObject("duration_ms", Integer.class),
+                rs.getString("poster_key"),
+                instant(rs, "captured_at"));
     }
 }

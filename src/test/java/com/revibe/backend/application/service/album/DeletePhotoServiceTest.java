@@ -65,6 +65,18 @@ class DeletePhotoServiceTest {
     }
 
     @Test
+    void deletingAVideoAlsoRemovesItsPoster() {
+        Photo video = AlbumFixtures.video(albumId, eventId, me, AlbumFixtures.DURING);
+        when(photoRepository.findById(video.getId())).thenReturn(Optional.of(video));
+        givenRole(ParticipantRole.MEMBER);
+
+        service.delete(new DeletePhotoCommand(eventId, video.getId(), me));
+
+        verify(fileStorage).delete(video.getStorageKey());
+        verify(fileStorage).delete(video.getPosterKey());
+    }
+
+    @Test
     void organizerDeletesSomeoneElsesPhoto() {
         Photo photo = givenPhoto(friend);
         givenRole(ParticipantRole.ADMIN);

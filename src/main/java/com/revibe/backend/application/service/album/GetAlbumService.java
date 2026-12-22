@@ -65,11 +65,14 @@ public class GetAlbumService implements GetAlbumUseCase {
     }
 
     private GalleryPhotoView toView(PhotoSummary row, AlbumPhase phase, UUID viewerId) {
-        // Antes de endsAt no sale ninguna URL de la foto real, ni para quien la subió: solo el blurHash
-        String url = phase.showsOriginals() ? fileStorage.getUrl(row.storageKey()) : null;
+        // Antes de endsAt no sale ninguna URL de la foto o el vídeo real (ni de su portada), ni para quien lo subió:
+        // solo el blurHash
+        boolean reveal = phase.showsOriginals();
+        String url = reveal ? fileStorage.getUrl(row.storageKey()) : null;
+        String posterUrl = reveal ? fileStorage.getUrl(row.posterKey()) : null;
         UserCardView uploader = new UserCardView(row.uploader(), fileStorage.getUrl(row.uploader().avatarKey()));
         return new GalleryPhotoView(row.id(), uploader, row.width(), row.height(), row.blurHash(), url,
                 row.likeCount(), row.commentCount(), row.likedByMe(), row.uploader().id().equals(viewerId),
-                row.uploadedAt());
+                row.uploadedAt(), row.mediaType(), row.durationMs(), posterUrl);
     }
 }

@@ -15,6 +15,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -93,7 +94,8 @@ class AlbumHttpIntegrationTest extends IntegrationTest {
         byte[] jpeg = fakeJpeg(1500);
         JsonNode ticket = body(call(friend, post("/api/v1/events/{id}/album/uploads", eventId)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"files\":[{\"contentType\":\"image/jpeg\",\"sizeBytes\":" + jpeg.length + "}]}"))
+                .content("{\"files\":[{\"contentType\":\"image/jpeg\",\"sizeBytes\":" + jpeg.length
+                        + ",\"capturedAt\":\"" + Instant.now() + "\"}]}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$[0].method").value("PUT"))).get(0);
         String photoId = ticket.get("photoId").asString();
@@ -110,6 +112,7 @@ class AlbumHttpIntegrationTest extends IntegrationTest {
         confirm(friend, photoId).andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(photoId))
                 .andExpect(jsonPath("$.blurHash").value(HASH))
+                .andExpect(jsonPath("$.mediaType").value("photo"))
                 .andExpect(jsonPath("$.url").doesNotExist());
         confirm(friend, photoId).andExpect(status().isOk()); // idempotente
 
@@ -118,6 +121,7 @@ class AlbumHttpIntegrationTest extends IntegrationTest {
                 .andExpect(jsonPath("$.totalPhotos").value(1))
                 .andExpect(jsonPath("$.photos[0].id").value(photoId))
                 .andExpect(jsonPath("$.photos[0].url").isEmpty())
+                .andExpect(jsonPath("$.photos[0].mediaType").value("photo"))
                 .andExpect(jsonPath("$.photos[0].mine").value(false))
                 .andExpect(jsonPath("$.nextCursor").isEmpty());
         call(friend, get("/api/v1/events/{id}/album", eventId))
@@ -141,8 +145,16 @@ class AlbumHttpIntegrationTest extends IntegrationTest {
     @Test
     void invalidRequestsGetClearErrors() throws Exception {
         call(friend, post("/api/v1/events/{id}/album/uploads", eventId).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"files\":[{\"contentType\":\"image/gif\",\"sizeBytes\":100}]}"))
+                .content("{\"files\":[{\"contentType\":\"image/gif\",\"sizeBytes\":100,\"capturedAt\":\""
+                        + Instant.now() + "\"}]}"))
                 .andExpect(status().isBadRequest());
+        // Un vídeo de más de 30 s
+        call(friend, post("/api/v1/events/{id}/album/uploads", eventId).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"files\":[{\"contentType\":\"video/mp4\",\"sizeBytes\":1000,\"durationMs\":31000,"
+                        + "\"poster\":{\"contentType\":\"image/jpeg\",\"sizeBytes\":100},\"capturedAt\":\""
+                        + Instant.now() + "\"}]}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.durationMs").exists());
         call(friend, post("/api/v1/events/{id}/album/uploads", eventId).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"files\":[]}"))
                 .andExpect(status().isBadRequest());
@@ -154,7 +166,8 @@ class AlbumHttpIntegrationTest extends IntegrationTest {
         // Plan terminado: ya no se sube
         jdbc.update("UPDATE event SET ends_at = now() - interval '1 second' WHERE id = ?", eventId);
         call(friend, post("/api/v1/events/{id}/album/uploads", eventId).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"files\":[{\"contentType\":\"image/jpeg\",\"sizeBytes\":100}]}"))
+                .content("{\"files\":[{\"contentType\":\"image/jpeg\",\"sizeBytes\":100,\"capturedAt\":\""
+                        + Instant.now() + "\"}]}"))
                 .andExpect(status().isConflict());
     }
 

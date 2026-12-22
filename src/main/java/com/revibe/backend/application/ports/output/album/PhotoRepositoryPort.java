@@ -17,7 +17,7 @@ public interface PhotoRepositoryPort {
     /** Las fotos de la lista que existen, en cualquier orden y en una consulta. Vacía si {@code photoIds} lo está. */
     List<Photo> findAllByIds(Collection<UUID> photoIds);
 
-    /** Guarda el estado, medidas, blurHash y uploadedAt de una foto que ya existe. */
+    /** Guarda el estado, medidas, blurHash, duración y uploadedAt de una foto que ya existe. */
     void update(Photo photo);
 
     /** Subidas de esa persona en ese álbum aún sin confirmar y pedidas después de {@code createdAfter}. */
