@@ -1,6 +1,6 @@
 package com.revibe.backend.domain.exception;
 
-/** Demasiadas subidas pendientes de una persona o álbum lleno. 429. */
+/** Demasiadas subidas a medias de una persona a la vez. 429. No hay límite de fotos ni vídeos por álbum. */
 public class AlbumLimitExceededException extends RuntimeException {
 
     private AlbumLimitExceededException(String message) {
@@ -9,10 +9,6 @@ public class AlbumLimitExceededException extends RuntimeException {
 
     public static AlbumLimitExceededException tooManyPending(int max) {
         return new AlbumLimitExceededException(
-                "Tienes demasiadas fotos subiéndose a la vez (máximo " + max + "): espera a que terminen");
-    }
-
-    public static AlbumLimitExceededException albumFull(int max) {
-        return new AlbumLimitExceededException("El álbum ya tiene el máximo de " + max + " fotos");
+                "Tienes demasiadas fotos o vídeos subiéndose a la vez (máximo " + max + "): espera a que terminen");
     }
 }

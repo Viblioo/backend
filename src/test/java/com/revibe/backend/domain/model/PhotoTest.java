@@ -22,7 +22,7 @@ class PhotoTest {
     // Hash de ejemplo de blurha.sh (4x3 componentes)
     private static final String HASH = "LEHV6nWB2yk8pyo0adR*.7kCMdnj";
     private static final PhotoUploadRules RULES = new PhotoUploadRules(
-            Set.of("image/jpeg", "image/png", "image/webp", "image/heic"), 15 * 1024 * 1024, 20, 1000, 10);
+            Set.of("image/jpeg", "image/png", "image/webp", "image/heic"), 15 * 1024 * 1024, 20, 10);
 
     private final UUID eventId = UUID.randomUUID();
     private final UUID albumId = UUID.randomUUID();
@@ -153,16 +153,15 @@ class PhotoTest {
         assertThatThrownBy(() -> RULES.checkBatchSize(11)).isInstanceOf(InvalidPhotoException.class);
         assertThatCode(() -> RULES.checkBatchSize(10)).doesNotThrowAnyException();
 
-        assertThatCode(() -> RULES.checkLimits(10, 990, 10)).doesNotThrowAnyException();
-        assertThatThrownBy(() -> RULES.checkLimits(11, 0, 10)).isInstanceOf(AlbumLimitExceededException.class)
+        // Sin límite de fotos por álbum: solo de subidas a medias a la vez
+        assertThatCode(() -> RULES.checkPending(10, 10)).doesNotThrowAnyException();
+        assertThatThrownBy(() -> RULES.checkPending(11, 10)).isInstanceOf(AlbumLimitExceededException.class)
                 .hasMessageContaining("a la vez");
-        assertThatThrownBy(() -> RULES.checkLimits(0, 991, 10)).isInstanceOf(AlbumLimitExceededException.class)
-                .hasMessageContaining("máximo de 1000");
     }
 
     @Test
     void rulesRejectTypesWithoutExtension() {
-        assertThatThrownBy(() -> new PhotoUploadRules(Set.of("image/gif"), 1, 1, 1, 1))
+        assertThatThrownBy(() -> new PhotoUploadRules(Set.of("image/gif"), 1, 1, 1))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

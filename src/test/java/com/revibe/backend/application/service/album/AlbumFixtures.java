@@ -27,7 +27,7 @@ final class AlbumFixtures {
     }
 
     static AlbumSettings settings() {
-        return new AlbumSettings("image/jpeg, image/png,image/webp,image/heic", 15 * 1024 * 1024, 20, 1000, 10, 60, 30,
+        return new AlbumSettings("image/jpeg, image/png,image/webp,image/heic", 15 * 1024 * 1024, 20, 10, 60, 30,
                 100, 200);
     }
 

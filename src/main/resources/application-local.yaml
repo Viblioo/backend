@@ -96,7 +96,6 @@ revibe:
     allowed-content-types: image/jpeg,image/png,image/webp,image/heic
     max-photo-bytes: 15728640 # 15 MB; la app comprime a 2048 px antes de subir
     max-pending-per-user: 20
-    max-photos-per-event: 1000
     max-per-request: 10
     # Tiempo para confirmar una subida desde que se pidió; después la limpia el job.
     # Tiene que ser mayor que la validez de la URL de subida.

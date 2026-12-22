@@ -15,13 +15,11 @@ import java.util.Set;
  *            tamaño máximo de una foto
  * @param maxPendingPerUser
  *            subidas sin confirmar que puede tener a la vez una persona en un álbum
- * @param maxPhotosPerEvent
- *            fotos (pendientes + listas) que caben en un álbum
  * @param maxPerRequest
  *            URLs que se pueden pedir de una vez
  */
 public record PhotoUploadRules(Set<String> allowedContentTypes, long maxPhotoBytes, int maxPendingPerUser,
-        int maxPhotosPerEvent, int maxPerRequest) {
+        int maxPerRequest) {
 
     private static final Map<String, String> EXTENSIONS = Map.of(
             "image/jpeg", "jpg",
@@ -63,17 +61,12 @@ public record PhotoUploadRules(Set<String> allowedContentTypes, long maxPhotoByt
     /**
      * @param pendingByUser
      *            subidas sin confirmar de esta persona en el álbum
-     * @param activeInAlbum
-     *            fotos pendientes + listas del álbum
      * @param requested
      *            cuántas pide ahora
      */
-    public void checkLimits(int pendingByUser, int activeInAlbum, int requested) {
+    public void checkPending(int pendingByUser, int requested) {
         if (pendingByUser + requested > maxPendingPerUser) {
             throw AlbumLimitExceededException.tooManyPending(maxPendingPerUser);
-        }
-        if (activeInAlbum + requested > maxPhotosPerEvent) {
-            throw AlbumLimitExceededException.albumFull(maxPhotosPerEvent);
         }
     }
 

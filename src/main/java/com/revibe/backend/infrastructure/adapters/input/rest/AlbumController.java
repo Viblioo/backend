@@ -76,7 +76,7 @@ public class AlbumController {
     @ApiResponse(responseCode = "403", description = "No participas en el evento", content = @Content(mediaType = "application/problem+json"))
     @ApiResponse(responseCode = "404", description = "El evento no existe", content = @Content(mediaType = "application/problem+json"))
     @ApiResponse(responseCode = "409", description = "El álbum no está abierto (no ha empezado, ha terminado o está cancelado)", content = @Content(mediaType = "application/problem+json"))
-    @ApiResponse(responseCode = "429", description = "Demasiadas subidas a medias o álbum lleno", content = @Content(mediaType = "application/problem+json"))
+    @ApiResponse(responseCode = "429", description = "Demasiadas subidas a medias o demasiadas peticiones seguidas", content = @Content(mediaType = "application/problem+json"))
     @PostMapping("/uploads")
     public ResponseEntity<List<PhotoUploadResponse>> requestUpload(@PathVariable
     UUID eventId, @Valid @RequestBody

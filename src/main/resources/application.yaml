@@ -110,7 +110,6 @@ revibe:
     allowed-content-types: image/jpeg,image/png,image/webp,image/heic
     max-photo-bytes: 15728640
     max-pending-per-user: 20
-    max-photos-per-event: 1000
     max-per-request: 10
     pending-ttl-minutes: 60
     page-size-default: 30

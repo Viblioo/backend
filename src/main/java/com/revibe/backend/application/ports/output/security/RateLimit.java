@@ -33,7 +33,13 @@ public enum RateLimit {
     EMAIL_REQUESTS_PER_ADDRESS(3, Duration.ofHours(1)),
 
     /** Denuncias de un usuario: que no se pueda inundar la cola de revisión. */
-    REPORTS_PER_USER(20, Duration.ofHours(1));
+    REPORTS_PER_USER(20, Duration.ofHours(1)),
+
+    /**
+     * Peticiones de subida al álbum de un usuario. No limita cuántas fotos o vídeos hay (no hay máximo): solo frena a
+     * un script que pida URLs sin parar para llenar el almacén. Cada petición lleva hasta 10.
+     */
+    ALBUM_UPLOAD_REQUESTS_PER_USER(30, Duration.ofMinutes(1));
 
     private final int maxAttempts;
     private final Duration window;

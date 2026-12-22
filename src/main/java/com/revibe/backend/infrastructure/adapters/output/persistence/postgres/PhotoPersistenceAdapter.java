@@ -100,19 +100,6 @@ public class PhotoPersistenceAdapter implements PhotoRepositoryPort {
     }
 
     @Override
-    public int countActive(UUID albumId, Instant pendingCreatedAfter) {
-        return jdbc.sql("""
-                SELECT count(*) FROM photo
-                 WHERE album_id = :albumId
-                   AND (status = 'ready' OR (status = 'processing' AND created_at > :createdAfter))
-                """)
-                .param("albumId", albumId)
-                .param("createdAfter", timestamp(pendingCreatedAfter))
-                .query(Integer.class)
-                .single();
-    }
-
-    @Override
     public List<Photo> findAbandoned(Instant createdBefore, int limit) {
         return jdbc.sql("SELECT " + COLUMNS + """
                  FROM photo
