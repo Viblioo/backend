@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.revibe.backend.application.ports.input.user.UpdateProfileCommand;
+import com.revibe.backend.application.ports.output.moderation.ModeratorPort;
 import com.revibe.backend.application.ports.output.storage.FileStoragePort;
 import com.revibe.backend.application.ports.output.user.UserRepositoryPort;
 import com.revibe.backend.domain.exception.InvalidUserDataException;
@@ -39,12 +40,15 @@ class UpdateProfileServiceTest {
     @Mock
     private FileStoragePort fileStorage;
 
+    @Mock
+    private ModeratorPort moderators;
+
     private UpdateProfileService service;
 
     @BeforeEach
     void setUp() {
         Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
-        service = new UpdateProfileService(new MyProfiles(users, fileStorage, clock), users, clock);
+        service = new UpdateProfileService(new MyProfiles(users, fileStorage, moderators, clock), users, clock);
     }
 
     private static User user(Instant usernameChangedAt) {
