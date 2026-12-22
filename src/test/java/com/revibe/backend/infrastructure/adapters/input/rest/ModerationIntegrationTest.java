@@ -49,6 +49,13 @@ class ModerationIntegrationTest extends HttpIntegrationTest {
     }
 
     @Test
+    void meSaysWhoIsAModerator() throws Exception {
+        call(moderator, get("/api/v1/users/me")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.isModerator").value(true));
+        call(ana, get("/api/v1/users/me")).andExpect(status().isOk()).andExpect(jsonPath("$.isModerator").value(false));
+    }
+
+    @Test
     void deletesAReportedPostAndClosesAllItsReports() throws Exception {
         UUID event = endedEvent();
         UUID photo = photo(event, luis);

@@ -9,6 +9,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.revibe.backend.application.ports.output.moderation.ModeratorPort;
 import com.revibe.backend.application.ports.output.storage.FileStoragePort;
 import com.revibe.backend.application.ports.output.storage.PresignedUpload;
 import com.revibe.backend.application.ports.output.storage.StoredObject;
@@ -48,13 +49,16 @@ class AvatarServiceTest {
     private FileStoragePort fileStorage;
 
     @Mock
+    private ModeratorPort moderators;
+
+    @Mock
     private StoredFileRemover remover;
 
     private AvatarService service;
 
     @BeforeEach
     void setUp() {
-        var profiles = new MyProfiles(users, fileStorage, Clock.fixed(NOW, ZoneOffset.UTC));
+        var profiles = new MyProfiles(users, fileStorage, moderators, Clock.fixed(NOW, ZoneOffset.UTC));
         service = new AvatarService(profiles, new MediaUploads(fileStorage, remover), users);
     }
 

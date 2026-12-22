@@ -52,9 +52,9 @@ public class UserController {
     private final UpdateProfileUseCase updateProfileUseCase;
     private final AvatarUseCase avatarUseCase;
 
-    @Operation(summary = "Usuario actual", description = "Datos del usuario dueño del token, con su bio, avatar y si "
-            + "la cuenta es privada. Sirve también para comprobar al abrir la app si el token guardado sigue siendo "
-            + "válido.")
+    @Operation(summary = "Usuario actual", description = "Datos del usuario dueño del token, con su bio, avatar, si "
+            + "la cuenta es privada y si es moderador. Sirve también para comprobar al abrir la app si el token "
+            + "guardado sigue siendo válido.")
     @ApiResponse(responseCode = "200", description = "Usuario de la sesión")
     @ApiResponse(responseCode = "401", description = "Sin token o token no válido")
     @GetMapping("/me")

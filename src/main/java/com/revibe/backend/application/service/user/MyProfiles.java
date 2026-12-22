@@ -1,6 +1,7 @@
 package com.revibe.backend.application.service.user;
 
 import com.revibe.backend.application.ports.input.user.MyProfileView;
+import com.revibe.backend.application.ports.output.moderation.ModeratorPort;
 import com.revibe.backend.application.ports.output.storage.FileStoragePort;
 import com.revibe.backend.application.ports.output.user.UserRepositoryPort;
 import com.revibe.backend.domain.exception.UserNotFoundException;
@@ -21,6 +22,7 @@ public class MyProfiles {
 
     private final UserRepositoryPort userRepository;
     private final FileStoragePort fileStorage;
+    private final ModeratorPort moderators;
     private final Clock clock;
 
     /** El usuario si existe y no está borrado; si no, UserNotFoundException. */
@@ -39,7 +41,8 @@ public class MyProfiles {
 
     public MyProfileView view(User user) {
         Instant next = ProfileRules.nextUsernameChange(user.getUsernameChangedAt(), Instant.now(clock));
-        return new MyProfileView(user, fileStorage.getUrl(user.getAvatarKey()), next);
+        return new MyProfileView(user, fileStorage.getUrl(user.getAvatarKey()), next,
+                moderators.isModerator(user.getId()));
     }
 
     private static User alive(Optional<User> user) {

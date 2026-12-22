@@ -11,8 +11,10 @@ import org.jspecify.annotations.Nullable;
  *            URL para descargar su avatar; null si no tiene
  * @param nextUsernameChangeAt
  *            desde cuándo puede volver a cambiar el username; null si ya puede
+ * @param isModerator
+ *            si puede ver y resolver denuncias
  */
 public record MyProfileView(User user, @Nullable
 String avatarUrl, @Nullable
-Instant nextUsernameChangeAt) {
+Instant nextUsernameChangeAt, boolean isModerator) {
 }

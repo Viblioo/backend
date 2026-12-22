@@ -21,22 +21,26 @@ public record UserResponse(UUID id, String username, String email, String firstN
         boolean isPrivate,
         LocalDate birthDate,
         @Schema(description = "Desde cuándo puede volver a cambiar el username; null si ya puede")
-        Instant nextUsernameChangeAt) {
+        Instant nextUsernameChangeAt,
+        @Schema(description = "Si es moderador. Solo viene en las respuestas de /users/me; null en registro y login")
+        Boolean isModerator) {
 
     public static UserResponse from(MyProfileView view) {
-        return from(view.user(), view.avatarUrl(), view.nextUsernameChangeAt());
+        return from(view.user(), view.avatarUrl(), view.nextUsernameChangeAt(), view.isModerator());
     }
 
-    /** Sin URL del avatar (registro, login): la app la saca de GET /users/me. */
+    /** Sin URL del avatar ni si es moderador (registro, login): la app lo saca de GET /users/me. */
     public static UserResponse from(User user) {
-        return from(user, null, null);
+        return from(user, null, null, null);
     }
 
     private static UserResponse from(User user, @Nullable
     String avatarUrl, @Nullable
-    Instant nextUsernameChangeAt) {
+    Instant nextUsernameChangeAt, @Nullable
+    Boolean isModerator) {
         return new UserResponse(user.getId(), user.getUsername(), user.getEmail(), user.getFirstName(),
                 user.getLastName(), user.getStatus().name().toLowerCase(Locale.ROOT), user.getCreatedAt(),
-                user.getBio(), avatarUrl, user.isPrivate(), user.getBirthDate(), nextUsernameChangeAt);
+                user.getBio(), avatarUrl, user.isPrivate(), user.getBirthDate(), nextUsernameChangeAt,
+                isModerator);
     }
 }
