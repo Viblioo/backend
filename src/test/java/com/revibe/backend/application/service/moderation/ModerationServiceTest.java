@@ -29,6 +29,7 @@ import com.revibe.backend.domain.exception.NotModeratorException;
 import com.revibe.backend.domain.exception.ReportAlreadyResolvedException;
 import com.revibe.backend.domain.exception.ReportNotFoundException;
 import com.revibe.backend.domain.exception.UserNotBannedException;
+import com.revibe.backend.domain.model.MediaType;
 import com.revibe.backend.domain.model.Photo;
 import com.revibe.backend.domain.model.PhotoStatus;
 import com.revibe.backend.domain.model.ReportStatus;
@@ -238,6 +239,6 @@ class ModerationServiceTest {
 
     private Photo photo(PhotoStatus status) {
         return new Photo(target, UUID.randomUUID(), UUID.randomUUID(), "key", "image/jpeg", 10, 10, 10, "blur", status,
-                0, 0, NOW, NOW);
+                0, 0, NOW, NOW, MediaType.PHOTO, null, null, null);
     }
 }

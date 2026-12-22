@@ -22,7 +22,10 @@ class PhotoTest {
     // Hash de ejemplo de blurha.sh (4x3 componentes)
     private static final String HASH = "LEHV6nWB2yk8pyo0adR*.7kCMdnj";
     private static final PhotoUploadRules RULES = new PhotoUploadRules(
-            Set.of("image/jpeg", "image/png", "image/webp", "image/heic"), 15 * 1024 * 1024, 20, 1000, 10);
+            Set.of("image/jpeg", "image/png", "image/webp", "image/heic", "video/mp4"), 15 * 1024 * 1024,
+            40 * 1024 * 1024, Duration.ofSeconds(30), 20, 10, Duration.ofMinutes(10));
+    private static final Instant STARTS = NOW.minusSeconds(3600);
+    private static final Instant ENDS = NOW.plusSeconds(3600);
 
     private final UUID eventId = UUID.randomUUID();
     private final UUID albumId = UUID.randomUUID();
@@ -32,12 +35,92 @@ class PhotoTest {
     @Test
     void pendingGetsServerKeyAndNormalizedType() {
         UUID id = UUID.randomUUID();
-        Photo photo = Photo.pending(id, eventId, albumId, uploader, "Image/JPEG; q=1", 2_000_000, RULES, NOW);
+        Photo photo = Photo.pending(id, eventId, albumId, uploader,
+                MediaUpload.photo("Image/JPEG; q=1", 2_000_000, NOW), RULES, NOW);
 
         assertThat(photo.getStorageKey()).isEqualTo("events/" + eventId + "/photos/" + id + ".jpg");
         assertThat(photo.getContentType()).isEqualTo("image/jpeg");
         assertThat(photo.getStatus()).isEqualTo(PhotoStatus.PROCESSING);
         assertThat(photo.getUploadedAt()).isNull();
+        assertThat(photo.getMediaType()).isEqualTo(MediaType.PHOTO);
+        assertThat(photo.getPosterKey()).isNull();
+        assertThat(photo.storedKeys()).containsExactly(photo.getStorageKey());
+    }
+
+    @Test
+    void videoGetsItsPosterKeyNextToIt() {
+        UUID id = UUID.randomUUID();
+        Photo video = Photo.pending(id, eventId, albumId, uploader, video(9_000_000, 12_000), RULES, NOW);
+
+        assertThat(video.getMediaType()).isEqualTo(MediaType.VIDEO);
+        assertThat(video.getStorageKey()).isEqualTo("events/" + eventId + "/photos/" + id + ".mp4");
+        assertThat(video.getPosterKey()).isEqualTo("events/" + eventId + "/photos/" + id + "-poster.jpg");
+        assertThat(video.posterContentType()).isEqualTo("image/jpeg");
+        assertThat(video.getDurationMs()).isEqualTo(12_000);
+        assertThat(video.storedKeys()).containsExactly(video.getStorageKey(), video.getPosterKey());
+    }
+
+    @Test
+    void videoRules() {
+        // Más de 30 s, sin duración, demasiado grande, sin portada o con portada que no es una imagen
+        assertThatThrownBy(() -> pendingVideo(video(1000, 30_001))).isInstanceOf(InvalidPhotoException.class)
+                .extracting("field")
+                .isEqualTo("durationMs");
+        assertThatThrownBy(() -> pendingVideo(video(1000, null))).isInstanceOf(InvalidPhotoException.class);
+        assertThatThrownBy(() -> pendingVideo(video(40 * 1024 * 1024 + 1, 1000)))
+                .isInstanceOf(InvalidPhotoException.class)
+                .extracting("field")
+                .isEqualTo("sizeBytes");
+        assertThatThrownBy(() -> pendingVideo(new MediaUpload("video/mp4", 1000, 1000, null, null, NOW)))
+                .isInstanceOf(InvalidPhotoException.class)
+                .extracting("field")
+                .isEqualTo("poster.contentType");
+        assertThatThrownBy(() -> pendingVideo(new MediaUpload("video/mp4", 1000, 1000, "image/jpeg",
+                PhotoUploadRules.MAX_POSTER_BYTES + 1, NOW))).isInstanceOf(InvalidPhotoException.class);
+        assertThatThrownBy(() -> pendingVideo(new MediaUpload("video/quicktime", 1000, 1000, "image/jpeg", 10L, NOW)))
+                .isInstanceOf(InvalidPhotoException.class)
+                .extracting("field")
+                .isEqualTo("contentType");
+        // Un vídeo de 15 MB sí cabe aunque supere el máximo de las fotos
+        assertThatCode(() -> pendingVideo(video(15 * 1024 * 1024 + 1, 30_000))).doesNotThrowAnyException();
+    }
+
+    @Test
+    void videoConfirmsWithTheDurationOfTheFile() {
+        Photo video = pendingVideo(video(1000, 12_000));
+
+        assertThatThrownBy(() -> video.confirm(720, 1280, HASH, NOW)).isInstanceOf(IllegalStateException.class);
+        video.confirmVideo(720, 1280, HASH, 12_480, NOW);
+
+        assertThat(video.getStatus()).isEqualTo(PhotoStatus.READY);
+        assertThat(video.getDurationMs()).isEqualTo(12_480);
+        assertThatThrownBy(() -> ready().confirmVideo(1, 1, HASH, 1000, NOW))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void videoDurationToleranceWhenReadFromTheFile() {
+        assertThat(RULES.acceptsVideoDuration(30_000)).isTrue();
+        assertThat(RULES.acceptsVideoDuration(31_000)).isTrue();
+        assertThat(RULES.acceptsVideoDuration(31_001)).isFalse();
+        assertThat(RULES.acceptsVideoDuration(0)).isFalse();
+    }
+
+    @Test
+    void onlyMediaJustTakenDuringThePlan() {
+        assertThatCode(() -> RULES.checkCapturedAt(NOW.minusSeconds(30), STARTS, ENDS, NOW))
+                .doesNotThrowAnyException();
+        // El reloj del móvil puede ir un poco adelantado
+        assertThatCode(() -> RULES.checkCapturedAt(NOW.plusSeconds(30), STARTS, ENDS, NOW))
+                .doesNotThrowAnyException();
+
+        for (Instant bad : new Instant[]{null, NOW.plusSeconds(120), STARTS.minusSeconds(1),
+                NOW.minus(Duration.ofMinutes(12))}) {
+            assertThatThrownBy(() -> RULES.checkCapturedAt(bad, STARTS, ENDS, NOW)).as(String.valueOf(bad))
+                    .isInstanceOf(InvalidPhotoException.class)
+                    .extracting("field")
+                    .isEqualTo("capturedAt");
+        }
     }
 
     @Test
@@ -153,16 +236,16 @@ class PhotoTest {
         assertThatThrownBy(() -> RULES.checkBatchSize(11)).isInstanceOf(InvalidPhotoException.class);
         assertThatCode(() -> RULES.checkBatchSize(10)).doesNotThrowAnyException();
 
-        assertThatCode(() -> RULES.checkLimits(10, 990, 10)).doesNotThrowAnyException();
-        assertThatThrownBy(() -> RULES.checkLimits(11, 0, 10)).isInstanceOf(AlbumLimitExceededException.class)
+        // Sin límite de fotos por álbum: solo de subidas a medias a la vez
+        assertThatCode(() -> RULES.checkPending(10, 10)).doesNotThrowAnyException();
+        assertThatThrownBy(() -> RULES.checkPending(11, 10)).isInstanceOf(AlbumLimitExceededException.class)
                 .hasMessageContaining("a la vez");
-        assertThatThrownBy(() -> RULES.checkLimits(0, 991, 10)).isInstanceOf(AlbumLimitExceededException.class)
-                .hasMessageContaining("máximo de 1000");
     }
 
     @Test
     void rulesRejectTypesWithoutExtension() {
-        assertThatThrownBy(() -> new PhotoUploadRules(Set.of("image/gif"), 1, 1, 1, 1))
+        assertThatThrownBy(() -> new PhotoUploadRules(Set.of("image/gif"), 1, 1, Duration.ofSeconds(1), 1, 1,
+                Duration.ofMinutes(1)))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -170,10 +253,21 @@ class PhotoTest {
     void statusDbValues() {
         assertThat(PhotoStatus.PROCESSING.dbValue()).isEqualTo("processing");
         assertThat(PhotoStatus.fromDb("ready")).isEqualTo(PhotoStatus.READY);
+        assertThat(MediaType.VIDEO.dbValue()).isEqualTo("video");
+        assertThat(MediaType.fromDb("photo")).isEqualTo(MediaType.PHOTO);
     }
 
     private Photo pending(String type, long size) {
-        return Photo.pending(UUID.randomUUID(), eventId, albumId, uploader, type, size, RULES, NOW);
+        return Photo.pending(UUID.randomUUID(), eventId, albumId, uploader, MediaUpload.photo(type, size, NOW), RULES,
+                NOW);
+    }
+
+    private Photo pendingVideo(MediaUpload upload) {
+        return Photo.pending(UUID.randomUUID(), eventId, albumId, uploader, upload, RULES, NOW);
+    }
+
+    private static MediaUpload video(long size, Integer durationMs) {
+        return new MediaUpload("video/mp4", size, durationMs, "image/jpeg", 80_000L, NOW);
     }
 
     private Photo ready() {

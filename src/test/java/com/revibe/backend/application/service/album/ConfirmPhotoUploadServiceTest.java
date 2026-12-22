@@ -15,6 +15,7 @@ import com.revibe.backend.application.ports.output.album.AlbumRepositoryPort;
 import com.revibe.backend.application.ports.output.album.PhotoRepositoryPort;
 import com.revibe.backend.application.ports.output.storage.FileStoragePort;
 import com.revibe.backend.application.ports.output.storage.StoredObject;
+import com.revibe.backend.application.ports.output.storage.VideoMetadataPort;
 import com.revibe.backend.application.service.event.EventMemberAccess;
 import com.revibe.backend.domain.exception.PhotoNotFoundException;
 import com.revibe.backend.domain.exception.PhotoRejectedException;
@@ -26,6 +27,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -48,6 +50,8 @@ class ConfirmPhotoUploadServiceTest {
     private PhotoRepositoryPort photoRepository;
     @Mock
     private FileStoragePort fileStorage;
+    @Mock
+    private VideoMetadataPort videoMetadata;
 
     @BeforeEach
     void setUp() {
@@ -130,6 +134,66 @@ class ConfirmPhotoUploadServiceTest {
         verifyNoInteractions(fileStorage);
     }
 
+    @Test
+    void videoKeepsTheDurationReadFromTheFile() {
+        Photo video = givenVideo();
+        givenStoredVideo(video);
+        when(videoMetadata.durationMs(video.getStorageKey())).thenReturn(OptionalInt.of(12_345));
+
+        Photo confirmed = service(DURING.plusSeconds(20)).confirm(command(video));
+
+        assertThat(confirmed.getStatus()).isEqualTo(PhotoStatus.READY);
+        assertThat(confirmed.getDurationMs()).isEqualTo(12_345); // la del fichero, no los 12.000 que dijo la app
+        verify(photoRepository).update(video);
+    }
+
+    @Test
+    void videoLongerThanAllowedIsRejectedWithItsPoster() {
+        Photo video = givenVideo();
+        givenStoredVideo(video);
+        when(videoMetadata.durationMs(video.getStorageKey())).thenReturn(OptionalInt.of(45_000));
+
+        assertThatThrownBy(() -> service(DURING).confirm(command(video))).isInstanceOf(PhotoRejectedException.class);
+        assertThat(video.getStatus()).isEqualTo(PhotoStatus.REJECTED);
+        verify(fileStorage).delete(video.getStorageKey());
+        verify(fileStorage).delete(video.getPosterKey());
+    }
+
+    @Test
+    void fileThatIsNotAnMp4IsRejected() {
+        Photo video = givenVideo();
+        givenStoredVideo(video);
+        when(videoMetadata.durationMs(video.getStorageKey())).thenReturn(OptionalInt.empty());
+
+        assertThatThrownBy(() -> service(DURING).confirm(command(video))).isInstanceOf(PhotoRejectedException.class);
+        assertThat(video.getStatus()).isEqualTo(PhotoStatus.REJECTED);
+    }
+
+    @Test
+    void videoWithoutItsPosterIsNotFinishedYet() {
+        Photo video = givenVideo();
+        when(fileStorage.stat(video.getStorageKey()))
+                .thenReturn(Optional.of(new StoredObject(5_000_000, "video/mp4")));
+        when(fileStorage.stat(video.getPosterKey())).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service(DURING).confirm(command(video)))
+                .isInstanceOf(PhotoUploadNotCompletedException.class);
+        assertThat(video.isPending()).isTrue();
+        verifyNoInteractions(videoMetadata);
+    }
+
+    private Photo givenVideo() {
+        Photo video = AlbumFixtures.video(albumId, eventId, me, DURING);
+        when(photoRepository.findById(video.getId())).thenReturn(Optional.of(video));
+        return video;
+    }
+
+    private void givenStoredVideo(Photo video) {
+        when(fileStorage.stat(video.getStorageKey()))
+                .thenReturn(Optional.of(new StoredObject(5_000_000, "video/mp4")));
+        when(fileStorage.stat(video.getPosterKey())).thenReturn(Optional.of(new StoredObject(80_000, "image/jpeg")));
+    }
+
     private Photo givenPhoto(UUID uploader, PhotoStatus status, Instant createdAt) {
         Photo photo = AlbumFixtures.photo(albumId, eventId, uploader, status, createdAt);
         when(photoRepository.findById(photo.getId())).thenReturn(Optional.of(photo));
@@ -142,7 +206,8 @@ class ConfirmPhotoUploadServiceTest {
 
     private ConfirmPhotoUploadService service(Instant now) {
         return new ConfirmPhotoUploadService(access, new AlbumPhotoLookup(albumRepository, photoRepository),
-                photoRepository, fileStorage, new StoredFileRemover(fileStorage), AlbumFixtures.settings(),
+                photoRepository, fileStorage, videoMetadata, new StoredFileRemover(fileStorage),
+                AlbumFixtures.settings(),
                 Clock.fixed(now, ZoneOffset.UTC));
     }
 }

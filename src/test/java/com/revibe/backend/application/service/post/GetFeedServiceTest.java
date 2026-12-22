@@ -17,6 +17,7 @@ import com.revibe.backend.application.ports.output.post.PostQueryPort;
 import com.revibe.backend.application.ports.output.storage.FileStoragePort;
 import com.revibe.backend.application.ports.output.user.PublicUser;
 import com.revibe.backend.application.ports.output.user.UserQueryPort;
+import com.revibe.backend.domain.model.MediaType;
 import com.revibe.backend.domain.model.Photo;
 import com.revibe.backend.domain.model.PhotoStatus;
 import com.revibe.backend.domain.model.Post;
@@ -141,6 +142,7 @@ class GetFeedServiceTest {
     private static Photo photo(PhotoStatus status) {
         UUID id = UUID.randomUUID();
         return new Photo(id, UUID.randomUUID(), UUID.randomUUID(), "events/e/photos/" + id + ".jpg", "image/jpeg",
-                1000, 100, 80, "LEHV6nWB2yk8pyo0adR*.7kCMdnj", status, 0, 0, NOW, NOW);
+                1000, 100, 80, "LEHV6nWB2yk8pyo0adR*.7kCMdnj", status, 0, 0, NOW, NOW, MediaType.PHOTO, null, null,
+                null);
     }
 }

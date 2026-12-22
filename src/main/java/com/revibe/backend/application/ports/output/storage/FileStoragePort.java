@@ -26,6 +26,12 @@ public interface FileStoragePort {
     /** Tamaño y tipo de lo que hay guardado en {@code key} (HEAD). Vacío si no existe. */
     Optional<StoredObject> stat(String key);
 
+    /**
+     * Lee {@code length} bytes de {@code key} empezando en {@code offset} (GET con Range), sin descargar el resto.
+     * Devuelve menos si el fichero se acaba antes, y vacío si el offset está fuera o el fichero no existe.
+     */
+    byte[] readRange(String key, long offset, int length);
+
     /** Borra el fichero. Si no existe no falla. */
     void delete(String key);
 }
