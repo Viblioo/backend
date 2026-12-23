@@ -94,9 +94,9 @@ class RegisterServiceTest {
     }
 
     @Test
-    void under14IsRejected() {
-        // 26/11/2026: nacida el 27/11/2012 tiene 13 años
-        assertThatThrownBy(() -> service.register(command(LocalDate.of(2012, 11, 27))))
+    void under16IsRejected() {
+        // 26/11/2026: nacida el 27/11/2010 tiene 15 años
+        assertThatThrownBy(() -> service.register(command(LocalDate.of(2010, 11, 27))))
                 .isInstanceOf(InvalidUserDataException.class)
                 .extracting(e -> ((InvalidUserDataException) e).getField())
                 .isEqualTo("birthDate");
@@ -104,13 +104,13 @@ class RegisterServiceTest {
     }
 
     @Test
-    void exactly14IsAccepted() {
+    void exactly16IsAccepted() {
         when(hasher.hash(any())).thenReturn("hash");
         when(users.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(activationCodes.create(any())).thenReturn("c");
 
         // El save devuelve el mismo usuario sin id: el código se pide con id null, da igual para este test
-        service.register(command(LocalDate.of(2012, 11, 26)));
+        service.register(command(LocalDate.of(2010, 11, 26)));
 
         verify(users).save(any());
     }

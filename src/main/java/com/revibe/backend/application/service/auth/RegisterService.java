@@ -31,8 +31,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class RegisterService implements RegisterUseCase {
 
-    /** Edad mínima para registrarse (consentimiento digital en España: 14). */
-    private static final int MIN_AGE = 14;
+    /** Edad mínima para registrarse. Solo se mira aquí: las cuentas que ya existen no cambian. */
+    private static final int MIN_AGE = 16;
 
     private final UserRepositoryPort userRepository;
     private final PasswordHasherPort passwordHasher;
