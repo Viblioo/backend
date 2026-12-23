@@ -26,6 +26,7 @@ import com.revibe.backend.domain.model.Event;
 import com.revibe.backend.domain.model.EventParticipant;
 import com.revibe.backend.domain.model.EventStatus;
 import com.revibe.backend.domain.model.EventVisibility;
+import com.revibe.backend.domain.model.MediaType;
 import com.revibe.backend.domain.model.ParticipantRole;
 import com.revibe.backend.domain.model.ParticipantStatus;
 import com.revibe.backend.domain.model.Photo;
@@ -164,7 +165,8 @@ class CreatePostServiceTest {
     private static Photo photo(UUID albumId, PhotoStatus status) {
         UUID id = UUID.randomUUID();
         return new Photo(id, albumId, UUID.randomUUID(), "events/e/photos/" + id + ".jpg", "image/jpeg", 1000, 100,
-                80, "LEHV6nWB2yk8pyo0adR*.7kCMdnj", status, 0, 0, STARTS, STARTS);
+                80, "LEHV6nWB2yk8pyo0adR*.7kCMdnj", status, 0, 0, STARTS, STARTS, MediaType.PHOTO, null,
+                null, null);
     }
 
     private static Post saved(Post post) {

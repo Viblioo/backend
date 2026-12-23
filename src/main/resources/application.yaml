@@ -107,11 +107,13 @@ revibe:
     page-size-max: 100
     body-max-length: 2000
   album:
-    allowed-content-types: image/jpeg,image/png,image/webp,image/heic
+    allowed-content-types: image/jpeg,image/png,image/webp,image/heic,video/mp4
     max-photo-bytes: 15728640
+    max-video-bytes: 41943040
+    max-video-seconds: 30
     max-pending-per-user: 20
-    max-photos-per-event: 1000
     max-per-request: 10
+    capture-max-age-minutes: 10
     pending-ttl-minutes: 60
     page-size-default: 30
     page-size-max: 100

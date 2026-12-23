@@ -29,8 +29,8 @@ public class DeletePhotoService implements DeletePhotoUseCase {
 
         photo.deleteBy(command.userId(), me.isOrganizer());
         photoRepository.update(photo);
-        // La fila se queda en DELETED (likes y comentarios cuelgan de ella); el fichero se va
-        fileRemover.removeAfterCommit(photo.getStorageKey());
+        // La fila se queda en DELETED (likes y comentarios cuelgan de ella); los ficheros se van
+        photo.storedKeys().forEach(fileRemover::removeAfterCommit);
         log.info("Foto {} del evento {} borrada por {}", photo.getId(), command.eventId(), command.userId());
     }
 }

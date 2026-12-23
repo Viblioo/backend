@@ -22,12 +22,16 @@ public class AlbumSettings {
     String allowedContentTypes,
             @Value("${revibe.album.max-photo-bytes}")
             long maxPhotoBytes,
+            @Value("${revibe.album.max-video-bytes}")
+            long maxVideoBytes,
+            @Value("${revibe.album.max-video-seconds}")
+            int maxVideoSeconds,
             @Value("${revibe.album.max-pending-per-user}")
             int maxPendingPerUser,
-            @Value("${revibe.album.max-photos-per-event}")
-            int maxPhotosPerEvent,
             @Value("${revibe.album.max-per-request}")
             int maxPerRequest,
+            @Value("${revibe.album.capture-max-age-minutes}")
+            int captureMaxAgeMinutes,
             @Value("${revibe.album.pending-ttl-minutes}")
             int pendingTtlMinutes,
             @Value("${revibe.album.page-size-default}")
@@ -40,7 +44,8 @@ public class AlbumSettings {
                 .map(String::strip)
                 .filter(type -> !type.isEmpty())
                 .collect(Collectors.toUnmodifiableSet());
-        this.rules = new PhotoUploadRules(types, maxPhotoBytes, maxPendingPerUser, maxPhotosPerEvent, maxPerRequest);
+        this.rules = new PhotoUploadRules(types, maxPhotoBytes, maxVideoBytes, Duration.ofSeconds(maxVideoSeconds),
+                maxPendingPerUser, maxPerRequest, Duration.ofMinutes(captureMaxAgeMinutes));
         this.pendingTtl = Duration.ofMinutes(pendingTtlMinutes);
         this.pageSizeDefault = pageSizeDefault;
         this.pageSizeMax = pageSizeMax;

@@ -35,10 +35,11 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * El álbum secreto. Subir una foto son tres pasos: pedir la URL (aquí), hacer el PUT directamente al almacén y
- * confirmar (aquí). Hasta que acaba el plan nadie recibe la URL de ninguna foto, solo su blurHash.
+ * El álbum secreto, con fotos y vídeos cortos. Subir son tres pasos: pedir la URL (aquí), hacer el PUT directamente al
+ * almacén (en un vídeo, también el de su portada) y confirmar (aquí). Hasta que acaba el plan nadie recibe la URL de
+ * ninguna foto ni vídeo, solo su blurHash.
  */
-@Tag(name = "Álbum", description = "Álbum secreto del plan: fotos borrosas hasta que acaba")
+@Tag(name = "Álbum", description = "Álbum secreto del plan: fotos y vídeos borrosos hasta que acaba")
 @RestController
 @RequestMapping("/api/v1/events/{eventId}/album")
 @RequiredArgsConstructor
@@ -49,7 +50,7 @@ public class AlbumController {
     private final GetAlbumUseCase getAlbumUseCase;
     private final DeletePhotoUseCase deletePhotoUseCase;
 
-    @Operation(summary = "Ver el álbum", description = "Fase del álbum y una página de fotos, de la más reciente a la más antigua. Mientras dura el plan todas vienen sin url, solo con blurHash.")
+    @Operation(summary = "Ver el álbum", description = "Fase del álbum y una página de fotos y vídeos, del más reciente al más antiguo. Mientras dura el plan todos vienen sin url ni posterUrl, solo con blurHash.")
     @ApiResponse(responseCode = "200", description = "El álbum")
     @ApiResponse(responseCode = "400", description = "Cursor no válido", content = @Content(mediaType = "application/problem+json"))
     @ApiResponse(responseCode = "401", description = "Sin token o token no válido")
@@ -69,14 +70,14 @@ public class AlbumController {
         return ResponseEntity.ok(AlbumResponse.from(page));
     }
 
-    @Operation(summary = "Pedir subida de fotos", description = "Reserva de 1 a 10 fotos y devuelve una URL firmada por cada una, en el mismo orden. Solo entre el inicio y el fin del plan. Después: PUT de los bytes a uploadUrl con las cabeceras indicadas y confirmar.")
-    @ApiResponse(responseCode = "201", description = "Una subida por foto")
-    @ApiResponse(responseCode = "400", description = "Tipo o tamaño no válidos, o más de 10", content = @Content(mediaType = "application/problem+json"))
+    @Operation(summary = "Pedir subida de fotos y vídeos", description = "Reserva de 1 a 10 fotos o vídeos (MP4 de hasta 30 s) y devuelve una URL firmada por cada uno, en el mismo orden; los vídeos traen además la de su portada. Solo entre el inicio y el fin del plan y con fotos o vídeos recién hechos con la cámara de la app (capturedAt). Después: PUT de los bytes a uploadUrl (y de la portada a poster.uploadUrl) con las cabeceras indicadas y confirmar.")
+    @ApiResponse(responseCode = "201", description = "Una subida por foto o vídeo")
+    @ApiResponse(responseCode = "400", description = "Tipo, tamaño, duración, portada u hora (capturedAt) no válidos, o más de 10", content = @Content(mediaType = "application/problem+json"))
     @ApiResponse(responseCode = "401", description = "Sin token o token no válido")
     @ApiResponse(responseCode = "403", description = "No participas en el evento", content = @Content(mediaType = "application/problem+json"))
     @ApiResponse(responseCode = "404", description = "El evento no existe", content = @Content(mediaType = "application/problem+json"))
     @ApiResponse(responseCode = "409", description = "El álbum no está abierto (no ha empezado, ha terminado o está cancelado)", content = @Content(mediaType = "application/problem+json"))
-    @ApiResponse(responseCode = "429", description = "Demasiadas subidas a medias o álbum lleno", content = @Content(mediaType = "application/problem+json"))
+    @ApiResponse(responseCode = "429", description = "Demasiadas subidas a medias o demasiadas peticiones seguidas", content = @Content(mediaType = "application/problem+json"))
     @PostMapping("/uploads")
     public ResponseEntity<List<PhotoUploadResponse>> requestUpload(@PathVariable
     UUID eventId, @Valid @RequestBody
@@ -89,15 +90,15 @@ public class AlbumController {
                 .body(tickets.stream().map(PhotoUploadResponse::from).toList());
     }
 
-    @Operation(summary = "Confirmar subida", description = "Después del PUT. El servidor comprueba que el fichero está y coincide con lo pedido, y la foto entra en la galería. Repetirla devuelve lo mismo.")
+    @Operation(summary = "Confirmar subida", description = "Después del PUT. El servidor comprueba que el fichero está y coincide con lo pedido (en un vídeo, también la portada y que dure como mucho 30 s leyendo el propio MP4) y entra en la galería. Repetirla devuelve lo mismo.")
     @ApiResponse(responseCode = "200", description = "Foto en la galería")
     @ApiResponse(responseCode = "400", description = "Medidas o blurHash no válidos", content = @Content(mediaType = "application/problem+json"))
     @ApiResponse(responseCode = "401", description = "Sin token o token no válido")
     @ApiResponse(responseCode = "403", description = "No participas en el evento", content = @Content(mediaType = "application/problem+json"))
     @ApiResponse(responseCode = "404", description = "La foto no existe o no es tuya", content = @Content(mediaType = "application/problem+json"))
-    @ApiResponse(responseCode = "409", description = "El fichero aún no ha llegado al almacén: reintenta", content = @Content(mediaType = "application/problem+json"))
+    @ApiResponse(responseCode = "409", description = "El fichero (o la portada del vídeo) aún no ha llegado al almacén: reintenta", content = @Content(mediaType = "application/problem+json"))
     @ApiResponse(responseCode = "410", description = "La subida caducó: hay que pedirla otra vez", content = @Content(mediaType = "application/problem+json"))
-    @ApiResponse(responseCode = "422", description = "Lo subido no coincide con lo pedido; se ha descartado", content = @Content(mediaType = "application/problem+json"))
+    @ApiResponse(responseCode = "422", description = "Lo subido no coincide con lo pedido o el vídeo no es válido; se ha descartado", content = @Content(mediaType = "application/problem+json"))
     @PostMapping("/photos/{photoId}/confirm")
     public ResponseEntity<ConfirmedPhotoResponse> confirm(@PathVariable
     UUID eventId, @PathVariable

@@ -130,7 +130,7 @@ public class ModerationService implements ModerationUseCase {
                 // Desaparece también de las publicaciones que la usan
                 photo.deleteByModerator();
                 photos.update(photo);
-                fileRemover.removeAfterCommit(photo.getStorageKey());
+                photo.storedKeys().forEach(fileRemover::removeAfterCommit);
             });
             case USER, EVENT -> throw new InvalidUserDataException("action",
                     "Las personas y los planes no se pueden borrar desde aquí");

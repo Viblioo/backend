@@ -20,12 +20,14 @@ import com.revibe.backend.application.ports.output.storage.FileStoragePort;
 import com.revibe.backend.domain.exception.PhotoRejectedException;
 import com.revibe.backend.domain.exception.PhotoUploadNotCompletedException;
 import com.revibe.backend.domain.model.AlbumPhase;
+import com.revibe.backend.domain.model.MediaType;
 import com.revibe.backend.domain.model.PhotoStatus;
 import com.revibe.backend.support.IntegrationTest;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -86,8 +88,12 @@ class AlbumFlowIntegrationTest extends IntegrationTest {
 
     @AfterEach
     void cleanUp() {
-        jdbc.query("SELECT p.storage_key FROM photo p JOIN album a ON a.id = p.album_id WHERE a.event_id = ?",
-                (rs, n) -> rs.getString(1), eventId).forEach(storage::delete);
+        jdbc.query("""
+                SELECT p.storage_key FROM photo p JOIN album a ON a.id = p.album_id WHERE a.event_id = ?
+                UNION ALL
+                SELECT p.poster_key FROM photo p JOIN album a ON a.id = p.album_id
+                 WHERE a.event_id = ? AND p.poster_key IS NOT NULL
+                """, (rs, n) -> rs.getString(1), eventId, eventId).forEach(storage::delete);
         jdbc.update("DELETE FROM event WHERE id = ?", eventId); // se lleva álbum, fotos y participantes
         users.forEach(id -> jdbc.update("DELETE FROM users WHERE id = ?", id));
     }
@@ -96,7 +102,7 @@ class AlbumFlowIntegrationTest extends IntegrationTest {
     void uploadConfirmAndBlurredGalleryUntilTheEnd() throws Exception {
         byte[] jpeg = fakeJpeg(2048);
         PhotoUploadTicket ticket = requestUpload.request(new RequestPhotoUploadCommand(eventId, friend,
-                List.of(new PhotoFileSpec("image/jpeg", jpeg.length)))).getFirst();
+                List.of(PhotoFileSpec.photo("image/jpeg", jpeg.length, Instant.now())))).getFirst();
 
         // Antes de subir nada, confirmar dice que aún no ha llegado
         assertThatThrownBy(() -> confirm(ticket)).isInstanceOf(PhotoUploadNotCompletedException.class);
@@ -126,10 +132,62 @@ class AlbumFlowIntegrationTest extends IntegrationTest {
     }
 
     @Test
+    void videoWithItsPosterReadsTheDurationFromTheStoredFile() throws Exception {
+        byte[] mp4 = fakeMp4(12_480);
+        byte[] poster = fakeJpeg(3000);
+        PhotoUploadTicket ticket = requestUpload.request(new RequestPhotoUploadCommand(eventId, friend,
+                List.of(new PhotoFileSpec("video/mp4", mp4.length, 12_000, "image/jpeg", (long) poster.length,
+                        Instant.now()))))
+                .getFirst();
+        assertThat(ticket.posterUpload()).isNotNull();
+
+        assertThat(put(ticket.upload().url(), "video/mp4", mp4)).isEqualTo(200);
+        // Sin la portada aún no está terminado
+        assertThatThrownBy(() -> confirm(ticket)).isInstanceOf(PhotoUploadNotCompletedException.class);
+        assertThat(put(ticket.posterUpload().url(), "image/jpeg", poster)).isEqualTo(200);
+
+        com.revibe.backend.domain.model.Photo video = confirm(ticket);
+        assertThat(video.getStatus()).isEqualTo(PhotoStatus.READY);
+        assertThat(video.getDurationMs()).isEqualTo(12_480); // leída del MP4 con peticiones Range a RustFS
+
+        GalleryPhotoView during = getAlbum.get(new GetAlbumQuery(eventId, owner, null, null)).photos().getFirst();
+        assertThat(during.mediaType()).isEqualTo(MediaType.VIDEO);
+        assertThat(during.durationMs()).isEqualTo(12_480);
+        assertThat(during.url()).isNull();
+        assertThat(during.posterUrl()).isNull();
+
+        jdbc.update("UPDATE event SET ends_at = now() - interval '1 second' WHERE id = ?", eventId);
+        GalleryPhotoView revealed = getAlbum.get(new GetAlbumQuery(eventId, owner, null, null)).photos().getFirst();
+        HttpResponse<byte[]> download = HTTP.send(HttpRequest.newBuilder(URI.create(revealed.posterUrl())).build(),
+                HttpResponse.BodyHandlers.ofByteArray());
+        assertThat(download.body()).isEqualTo(poster);
+    }
+
+    @Test
+    void videoLongerThanThirtySecondsIsRejectedWithItsPoster() throws Exception {
+        byte[] mp4 = fakeMp4(45_000); // la app dijo 20 s, pero el fichero dura 45
+        byte[] poster = fakeJpeg(3000);
+        PhotoUploadTicket ticket = requestUpload.request(new RequestPhotoUploadCommand(eventId, friend,
+                List.of(new PhotoFileSpec("video/mp4", mp4.length, 20_000, "image/jpeg", (long) poster.length,
+                        Instant.now()))))
+                .getFirst();
+        put(ticket.upload().url(), "video/mp4", mp4);
+        put(ticket.posterUpload().url(), "image/jpeg", poster);
+        String key = storageKey(ticket.photoId());
+        String posterKey = jdbc.queryForObject("SELECT poster_key FROM photo WHERE id = ?", String.class,
+                ticket.photoId());
+
+        assertThatThrownBy(() -> confirm(ticket)).isInstanceOf(PhotoRejectedException.class);
+        assertThat(status(ticket.photoId())).isEqualTo("rejected");
+        assertThat(storage.stat(key)).isEmpty();
+        assertThat(storage.stat(posterKey)).isEmpty();
+    }
+
+    @Test
     void theStorageRefusesAnotherSizeOrType() throws Exception {
         byte[] jpeg = fakeJpeg(1000);
         PhotoUploadTicket ticket = requestUpload.request(new RequestPhotoUploadCommand(eventId, friend,
-                List.of(new PhotoFileSpec("image/jpeg", jpeg.length)))).getFirst();
+                List.of(PhotoFileSpec.photo("image/jpeg", jpeg.length, Instant.now())))).getFirst();
 
         // La firma incluye tamaño y tipo: subir otra cosa no llega a guardarse
         assertThat(put(ticket, "image/jpeg", fakeJpeg(5000))).isEqualTo(403);
@@ -141,7 +199,7 @@ class AlbumFlowIntegrationTest extends IntegrationTest {
     void mismatchFoundOnConfirmRejectsAndRemovesTheFile() throws Exception {
         byte[] jpeg = fakeJpeg(1000);
         PhotoUploadTicket ticket = requestUpload.request(new RequestPhotoUploadCommand(eventId, friend,
-                List.of(new PhotoFileSpec("image/jpeg", jpeg.length)))).getFirst();
+                List.of(PhotoFileSpec.photo("image/jpeg", jpeg.length, Instant.now())))).getFirst();
         assertThat(put(ticket, "image/jpeg", jpeg)).isEqualTo(200);
         // Simula que lo guardado no es lo que se pidió (p. ej. un almacén que no respeta la firma)
         jdbc.update("UPDATE photo SET size_bytes = 999 WHERE id = ?", ticket.photoId());
@@ -155,7 +213,7 @@ class AlbumFlowIntegrationTest extends IntegrationTest {
     void deleteHidesThePhotoAndRemovesTheFile() throws Exception {
         byte[] jpeg = fakeJpeg(1000);
         PhotoUploadTicket ticket = requestUpload.request(new RequestPhotoUploadCommand(eventId, friend,
-                List.of(new PhotoFileSpec("image/jpeg", jpeg.length)))).getFirst();
+                List.of(PhotoFileSpec.photo("image/jpeg", jpeg.length, Instant.now())))).getFirst();
         put(ticket, "image/jpeg", jpeg);
         confirm(ticket);
 
@@ -169,7 +227,7 @@ class AlbumFlowIntegrationTest extends IntegrationTest {
     void abandonedUploadsAreCleaned() throws Exception {
         byte[] jpeg = fakeJpeg(1000);
         PhotoUploadTicket ticket = requestUpload.request(new RequestPhotoUploadCommand(eventId, friend,
-                List.of(new PhotoFileSpec("image/jpeg", jpeg.length)))).getFirst();
+                List.of(PhotoFileSpec.photo("image/jpeg", jpeg.length, Instant.now())))).getFirst();
         put(ticket, "image/jpeg", jpeg); // subida pero nunca confirmada
         jdbc.update("UPDATE photo SET created_at = now() - interval '2 hours' WHERE id = ?", ticket.photoId());
         String key = storageKey(ticket.photoId());
@@ -186,7 +244,11 @@ class AlbumFlowIntegrationTest extends IntegrationTest {
     }
 
     private static int put(PhotoUploadTicket ticket, String contentType, byte[] body) throws Exception {
-        HttpRequest request = HttpRequest.newBuilder(URI.create(ticket.upload().url()))
+        return put(ticket.upload().url(), contentType, body);
+    }
+
+    private static int put(String url, String contentType, byte[] body) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(url))
                 .header("Content-Type", contentType)
                 .PUT(HttpRequest.BodyPublishers.ofByteArray(body))
                 .build();
@@ -209,6 +271,18 @@ class AlbumFlowIntegrationTest extends IntegrationTest {
                 """, UUID.class, name, name + "@example.com");
         users.add(id);
         return id;
+    }
+
+    /** Un MP4 mínimo: ftyp, mdat con relleno y moov al final con la duración en mvhd (timescale 1000). */
+    private static byte[] fakeMp4(int durationMs) {
+        java.nio.ByteBuffer mvhd = java.nio.ByteBuffer.allocate(8 + 100);
+        mvhd.putInt(108).put("mvhd".getBytes(java.nio.charset.StandardCharsets.ISO_8859_1));
+        mvhd.putInt(0).putInt(0).putInt(0).putInt(1000).putInt(durationMs);
+        java.nio.ByteBuffer file = java.nio.ByteBuffer.allocate(24 + 8 + 4096 + 8 + 108);
+        file.putInt(24).put("ftypisom".getBytes(java.nio.charset.StandardCharsets.ISO_8859_1)).put(new byte[12]);
+        file.putInt(8 + 4096).put("mdat".getBytes(java.nio.charset.StandardCharsets.ISO_8859_1)).put(new byte[4096]);
+        file.putInt(8 + 108).put("moov".getBytes(java.nio.charset.StandardCharsets.ISO_8859_1)).put(mvhd.array());
+        return file.array();
     }
 
     private static byte[] fakeJpeg(int size) {

@@ -38,12 +38,19 @@ public class AccountDeletionAdapter implements AccountDeletionPort {
             files.add(avatar);
         }
 
-        // Sus fotos del álbum: fuera de las galerías y del almacén (son datos suyos)
-        files.addAll(jdbc.sql("""
+        // Sus fotos y vídeos del álbum: fuera de las galerías y del almacén (son datos suyos), con las portadas
+        jdbc.sql("""
                 UPDATE photo SET status = 'deleted'
                  WHERE uploader_id = :u AND status <> 'deleted'
-                RETURNING storage_key
-                """).param("u", userId).query(String.class).list());
+                RETURNING storage_key, poster_key
+                """).param("u", userId).query((rs, rowNum) -> {
+            files.add(rs.getString("storage_key"));
+            String poster = rs.getString("poster_key");
+            if (poster != null) {
+                files.add(poster);
+            }
+            return null;
+        }).list();
 
         // Sus publicaciones (con sus likes y comentarios, en cascada), y sus likes y comentarios en las de otros
         jdbc.sql("DELETE FROM post WHERE author_id = :u").param("u", userId).update();
