@@ -124,8 +124,9 @@ public class PostPhotos {
     }
 
     private PostPhotoView toPhotoView(Photo photo) {
-        return new PostPhotoView(photo.getId(), photo.getWidth(), photo.getHeight(), photo.getBlurHash(),
-                fileStorage.getUrl(photo.getStorageKey()));
+        return new PostPhotoView(photo.getId(), photo.getMediaType(), photo.getWidth(), photo.getHeight(),
+                photo.getBlurHash(), fileStorage.getUrl(photo.getStorageKey()), photo.getDurationMs(),
+                fileStorage.getUrl(photo.getPosterKey()));
     }
 
     private static InvalidPostDataException notInAlbum() {
