@@ -91,7 +91,7 @@ class DiscoveryIntegrationTest extends IntegrationTest {
         UUID blockedByMe = data.user();
         UUID blockedMe = data.user();
         UUID suspended = data.user();
-        UUID minor = data.user(LocalDate.now().minusYears(15).toString());
+        UUID minor = data.user(LocalDate.now().minusYears(17).toString());
         UUID requested = data.user();
         UUID fine = data.user();
         for (UUID id : List.of(blockedByMe, blockedMe, suspended, minor, requested, fine)) {
