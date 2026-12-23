@@ -117,6 +117,39 @@ public class DiscoveryData {
                 event);
     }
 
+    /** Una publicación con una foto, de un plan pasado de su autor. */
+    public UUID post(UUID author, String ago) {
+        UUID eventId = event(author, "private", "-40 days");
+        UUID albumId = jdbc.queryForObject("INSERT INTO album (event_id) VALUES (?) RETURNING id", UUID.class, eventId);
+        UUID photoId = jdbc.queryForObject("""
+                INSERT INTO photo (id, album_id, uploader_id, storage_key, content_type, size_bytes, width, height,
+                                   blur_hash, status, uploaded_at)
+                VALUES (gen_random_uuid(), ?, ?, 'test/' || gen_random_uuid() || '.jpg', 'image/jpeg', 100, 10, 10,
+                        'LEHV6nWB2yk8pyo0adR*.7kCMdnj', 'ready', now())
+                RETURNING id
+                """, UUID.class, albumId, author);
+        // En una sola sentencia: la portada (fk_post_cover) se comprueba al cerrar la transacción
+        return jdbc.queryForObject("""
+                WITH p AS (
+                  INSERT INTO post (author_id, event_id, title, place_name, lat, lon, cover_photo_id, created_at)
+                  VALUES (?, ?, 'Cena', 'Madrid', 40.416775, -3.70379, ?, now() - ?::interval)
+                  RETURNING id, cover_photo_id)
+                INSERT INTO post_photo (post_id, photo_id, position)
+                SELECT id, cover_photo_id, 0 FROM p
+                RETURNING post_id
+                """, UUID.class, author, eventId, photoId, ago);
+    }
+
+    public void like(UUID post, UUID... by) {
+        for (UUID user : by) {
+            jdbc.update("INSERT INTO post_like (post_id, user_id) VALUES (?, ?)", post, user);
+        }
+    }
+
+    public void comment(UUID post, UUID by) {
+        jdbc.update("INSERT INTO post_comment (post_id, author_id, body) VALUES (?, ?, 'Hola')", post, by);
+    }
+
     public void cancel(UUID event) {
         jdbc.update("UPDATE event SET status = 'cancelled' WHERE id = ?", event);
     }

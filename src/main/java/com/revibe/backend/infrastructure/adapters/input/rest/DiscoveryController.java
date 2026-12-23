@@ -3,6 +3,8 @@ package com.revibe.backend.infrastructure.adapters.input.rest;
 import com.revibe.backend.application.ports.input.discovery.DiscoverEventsQuery;
 import com.revibe.backend.application.ports.input.discovery.DiscoverEventsUseCase;
 import com.revibe.backend.application.ports.input.discovery.DiscoverUsersUseCase;
+import com.revibe.backend.application.ports.input.discovery.ExplorePostsUseCase;
+import com.revibe.backend.infrastructure.adapters.input.rest.dto.ExploreResponse;
 import com.revibe.backend.infrastructure.adapters.input.rest.dto.SuggestedEventResponse;
 import com.revibe.backend.infrastructure.adapters.input.rest.dto.SuggestedUserResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -27,6 +29,7 @@ public class DiscoveryController {
 
     private final DiscoverUsersUseCase discoverUsers;
     private final DiscoverEventsUseCase discoverEvents;
+    private final ExplorePostsUseCase explorePosts;
 
     @Operation(summary = "Personas que quizá conozcas", description = "Gente que te sigue, que ha estado en un plan "
             + "contigo o a la que siguen los que sigues, mejores primero. Si faltan, las cuentas públicas con más "
@@ -80,5 +83,22 @@ public class DiscoveryController {
             @Parameter(hidden = true) @AuthenticationPrincipal
             UUID me) {
         return discoverEvents.friendsPlans(me, limit).stream().map(SuggestedEventResponse::from).toList();
+    }
+
+    @Operation(summary = "Explorar publicaciones", description = "Publicaciones de los últimos 30 días de cuentas públicas "
+            + "que no sigues. Primero las que más gustan y más se comentan, con ventaja para las recientes y las de "
+            + "gente a la que siguen los que sigues. No salen las tuyas, ni con bloqueos, ni las que se han quedado sin "
+            + "fotos. Como el orden cambia con los likes, entre dos páginas se puede repetir alguna.")
+    @ApiResponse(responseCode = "200", description = "Una página de publicaciones")
+    @ApiResponse(responseCode = "401", description = "Sin token o token no válido")
+    @GetMapping("/posts")
+    public ExploreResponse posts(
+            @Parameter(description = "nextOffset de la página anterior") @RequestParam(required = false)
+            Integer offset,
+            @Parameter(description = "Cuántas por página, de 1 a 50 (20 por defecto)") @RequestParam(required = false)
+            Integer limit,
+            @Parameter(hidden = true) @AuthenticationPrincipal
+            UUID me) {
+        return ExploreResponse.from(explorePosts.explore(me, offset, limit));
     }
 }

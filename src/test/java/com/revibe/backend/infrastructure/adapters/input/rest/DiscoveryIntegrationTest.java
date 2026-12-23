@@ -210,6 +210,66 @@ class DiscoveryIntegrationTest extends IntegrationTest {
     }
 
     @Test
+    void exploresPostsOfPublicAccountsYouDoNotFollow() throws Exception {
+        UUID friend = data.user();
+        data.follow(me, friend);
+        UUID stranger = data.user();
+        UUID close = data.user();
+        data.follow(friend, close);
+        UUID other = data.user();
+        UUID plain = data.post(stranger, "1 hour");
+        UUID old = data.post(stranger, "20 days");
+        UUID ofClose = data.post(close, "1 hour");
+        UUID liked = data.post(stranger, "1 hour");
+        data.like(liked, friend, other);
+        UUID discussed = data.post(stranger, "1 hour");
+        data.comment(discussed, friend);
+        data.comment(discussed, other);
+        data.comment(discussed, other); // la misma persona cuenta una vez
+        UUID selfLiked = data.post(stranger, "2 days");
+        data.like(selfLiked, stranger);
+
+        UUID hidden = data.user();
+        data.makePrivate(hidden);
+        UUID blocked = data.user();
+        data.block(blocked, me);
+        UUID suspended = data.user();
+        data.suspend(suspended);
+        UUID noPhotos = data.post(stranger, "1 hour");
+        jdbc.update("UPDATE photo SET status = 'deleted' WHERE id = (SELECT cover_photo_id FROM post WHERE id = ?)",
+                noPhotos);
+        List<String> never = List.of(data.post(me, "1 hour").toString(), data.post(friend, "1 hour").toString(),
+                data.post(hidden, "1 hour").toString(), data.post(blocked, "1 hour").toString(),
+                data.post(suspended, "1 hour").toString(), data.post(stranger, "31 days").toString(),
+                noPhotos.toString());
+
+        String json = discover(me, "posts");
+
+        List<String> mine = List.of(discussed.toString(), liked.toString(), ofClose.toString(), plain.toString(),
+                selfLiked.toString(), old.toString());
+        assertThat(strings(json, "$.posts[*].id")).doesNotContainAnyElementsOf(never);
+        assertThat(strings(json, "$.posts[*].id").stream().filter(mine::contains)).containsExactlyElementsOf(mine);
+        assertThat(JsonPath.<List<Integer>>read(json, "$.posts[?(@.id == '" + liked + "')].likeCount"))
+                .containsExactly(2);
+        assertThat(JsonPath.<List<Object>>read(json, "$.posts[?(@.id == '" + liked + "')].cover.url")).hasSize(1)
+                .doesNotContainNull();
+    }
+
+    @Test
+    void explorePagesByOffset() throws Exception {
+        UUID stranger = data.user();
+        data.post(stranger, "1 hour");
+        data.post(stranger, "1 hour");
+
+        String first = getJson("posts?limit=1");
+        String second = getJson("posts?limit=1&offset=1");
+
+        assertThat(JsonPath.<Integer>read(first, "$.nextOffset")).isEqualTo(1);
+        assertThat(strings(second, "$.posts[*].id")).hasSize(1).isNotEqualTo(strings(first, "$.posts[*].id"));
+        assertThat(JsonPath.<Object>read(getJson("posts?offset=1000"), "$.nextOffset")).isNull();
+    }
+
+    @Test
     void rejectsAWrongArea() throws Exception {
         for (String query : List.of("lat=40", "lon=3", "lat=91&lon=0", "lat=0&lon=181", "lat=NaN&lon=0",
                 "lat=0&lon=0&radiusKm=0", "lat=0&lon=0&radiusKm=501")) {
@@ -224,8 +284,15 @@ class DiscoveryIntegrationTest extends IntegrationTest {
     }
 
     private String discover(UUID viewer, String path) throws Exception {
-        return mvc.perform(get("/api/v1/discover/" + path).queryParam("limit", "50")
-                .header(HttpHeaders.AUTHORIZATION, bearer(viewer)))
+        return getJson(viewer, path + (path.contains("?") ? "&" : "?") + "limit=50");
+    }
+
+    private String getJson(String path) throws Exception {
+        return getJson(me, path);
+    }
+
+    private String getJson(UUID viewer, String path) throws Exception {
+        return mvc.perform(get("/api/v1/discover/" + path).header(HttpHeaders.AUTHORIZATION, bearer(viewer)))
                 .andExpect(status().isOk())
                 .andReturn()
                 .getResponse()
