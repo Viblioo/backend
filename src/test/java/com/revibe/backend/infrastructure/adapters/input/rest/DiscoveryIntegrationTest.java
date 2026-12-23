@@ -130,6 +130,73 @@ class DiscoveryIntegrationTest extends IntegrationTest {
         mvc.perform(get("/api/v1/discover/users")).andExpect(status().isUnauthorized());
     }
 
+    /** En medio del Pacífico, donde no hay planes de otros. */
+    private static final String AREA = "events?lat=-40&lon=-120&radiusKm=50";
+
+    @Test
+    void recommendsPlansByFriendsTasteAndDistance() throws Exception {
+        UUID host = data.user();
+        UUID friend = data.user();
+        data.befriend(me, friend);
+        data.category(data.event(host, "private", "-3 days", me), "techno");
+        UUID far = nearby(data.event(host, "public", "1 day"), -40.3);
+        UUID near = nearby(data.event(host, "public", "1 day"), -40.01);
+        UUID techno = nearby(data.event(host, "public", "1 day"), -40.3);
+        data.category(techno, "techno");
+        UUID withFriend = nearby(data.event(host, "public", "1 day", friend), -40.3);
+        UUID ofFriend = nearby(data.event(friend, "friends", "20 days"), -40.4);
+        nearby(data.event(host, "public", "1 day"), -41); // a más de 100 km
+
+        String json = discover(me, AREA);
+
+        assertThat(strings(json, "$[*].event.id")).containsExactly(withFriend.toString(), ofFriend.toString(),
+                techno.toString(), near.toString(), far.toString());
+        assertThat(JsonPath.<Integer>read(json, "$[0].friendsGoingCount")).isEqualTo(1);
+        assertThat(strings(json, "$[0].friendsGoing[*].id")).containsExactly(friend.toString());
+        assertThat(JsonPath.<Integer>read(json, "$[0].participantCount")).isEqualTo(2);
+        assertThat(JsonPath.<Double>read(json, "$[3].distanceKm")).isEqualTo(1.1);
+
+        assertThat(strings(discover(me, "events"), "$[*].event.id")).contains(withFriend.toString());
+    }
+
+    @Test
+    void neverRecommendsPlansYouCannotJoin() throws Exception {
+        UUID host = data.user();
+        UUID blocked = data.user();
+        data.block(blocked, me);
+        UUID suspended = data.user();
+        data.suspend(suspended);
+        nearby(data.event(me, "public", "1 day"), -40);
+        nearby(data.event(host, "public", "1 day", me), -40);
+        nearby(data.event(host, "private", "1 day"), -40);
+        nearby(data.event(host, "friends", "1 day"), -40);
+        nearby(data.event(host, "public", "-10 minutes"), -40);
+        nearby(data.event(blocked, "public", "1 day"), -40);
+        nearby(data.event(suspended, "public", "1 day"), -40);
+        data.cancel(nearby(data.event(host, "public", "1 day"), -40));
+        for (String status : List.of("invited", "declined", "left", "removed")) {
+            data.participant(nearby(data.event(host, "public", "1 day"), -40), me, "member", status);
+        }
+        UUID full = nearby(data.event(host, "public", "1 day", data.user()), -40);
+        jdbc.update("UPDATE event SET max_participants = 2 WHERE id = ?", full);
+
+        assertThat(strings(discover(me, AREA), "$[*].event.id")).isEmpty();
+    }
+
+    @Test
+    void rejectsAWrongArea() throws Exception {
+        for (String query : List.of("lat=40", "lon=3", "lat=91&lon=0", "lat=0&lon=181", "lat=NaN&lon=0",
+                "lat=0&lon=0&radiusKm=0", "lat=0&lon=0&radiusKm=501")) {
+            mvc.perform(get("/api/v1/discover/events?" + query).header(HttpHeaders.AUTHORIZATION, bearer(me)))
+                    .andExpect(status().isBadRequest());
+        }
+    }
+
+    private UUID nearby(UUID event, double lat) {
+        data.at(event, lat, -120);
+        return event;
+    }
+
     private String discover(UUID viewer, String path) throws Exception {
         return mvc.perform(get("/api/v1/discover/" + path).queryParam("limit", "50")
                 .header(HttpHeaders.AUTHORIZATION, bearer(viewer)))

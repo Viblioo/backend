@@ -70,7 +70,7 @@ public class EventQueryAdapter implements EventQueryPort {
                 .list();
     }
 
-    private static EventListItem map(ResultSet rs, int rowNum) throws SQLException {
+    static EventListItem map(ResultSet rs, int rowNum) throws SQLException {
         Event event = new Event(
                 rs.getObject("id", UUID.class),
                 rs.getObject("owner_id", UUID.class),

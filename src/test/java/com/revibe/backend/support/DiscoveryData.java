@@ -108,6 +108,15 @@ public class DiscoveryData {
                 role, status);
     }
 
+    public void at(UUID event, double lat, double lon) {
+        jdbc.update("UPDATE event SET lat = ?, lon = ? WHERE id = ?", lat, lon, event);
+    }
+
+    public void category(UUID event, String slug) {
+        jdbc.update("UPDATE event SET category_id = (SELECT id FROM category WHERE slug = ?) WHERE id = ?", slug,
+                event);
+    }
+
     public void cancel(UUID event) {
         jdbc.update("UPDATE event SET status = 'cancelled' WHERE id = ?", event);
     }

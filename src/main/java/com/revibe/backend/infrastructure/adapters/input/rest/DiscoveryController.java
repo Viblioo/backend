@@ -1,9 +1,13 @@
 package com.revibe.backend.infrastructure.adapters.input.rest;
 
+import com.revibe.backend.application.ports.input.discovery.DiscoverEventsQuery;
+import com.revibe.backend.application.ports.input.discovery.DiscoverEventsUseCase;
 import com.revibe.backend.application.ports.input.discovery.DiscoverUsersUseCase;
+import com.revibe.backend.infrastructure.adapters.input.rest.dto.SuggestedEventResponse;
 import com.revibe.backend.infrastructure.adapters.input.rest.dto.SuggestedUserResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.List;
@@ -22,6 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class DiscoveryController {
 
     private final DiscoverUsersUseCase discoverUsers;
+    private final DiscoverEventsUseCase discoverEvents;
 
     @Operation(summary = "Personas que quizá conozcas", description = "Gente que te sigue, que ha estado en un plan "
             + "contigo o a la que siguen los que sigues, mejores primero. Si faltan, las cuentas públicas con más "
@@ -36,5 +41,30 @@ public class DiscoveryController {
             @Parameter(hidden = true) @AuthenticationPrincipal
             UUID me) {
         return discoverUsers.suggestUsers(me, limit).stream().map(SuggestedUserResponse::from).toList();
+    }
+
+    @Operation(summary = "Planes recomendados", description = "Planes sin empezar y con sitio a los que te puedes unir: "
+            + "públicos, o de solo amigos si lo organiza un amigo. Primero a los que van tus amigos, los cercanos, los de "
+            + "las categorías a las que sueles ir y los que empiezan pronto. Con lat y lon, solo los de dentro del radio. "
+            + "No salen los tuyos, ni en los que ya estás, te han invitado, has rechazado o dejado, ni con bloqueos.")
+    @ApiResponse(responseCode = "200", description = "Los planes (puede ser una lista vacía)")
+    @ApiResponse(responseCode = "400", description = "Coordenadas o radio no válidos, o solo una de las dos", content = @Content(mediaType = "application/problem+json"))
+    @ApiResponse(responseCode = "401", description = "Sin token o token no válido")
+    @GetMapping("/events")
+    public List<SuggestedEventResponse> events(
+            @Parameter(description = "Latitud desde la que buscar") @RequestParam(required = false)
+            Double lat,
+            @Parameter(description = "Longitud desde la que buscar") @RequestParam(required = false)
+            Double lon,
+            @Parameter(description = "Radio en km, 500 como mucho (25 por defecto)") @RequestParam(required = false)
+            Double radiusKm,
+            @Parameter(description = "Cuántos, de 1 a 50 (20 por defecto)") @RequestParam(required = false)
+            Integer limit,
+            @Parameter(hidden = true) @AuthenticationPrincipal
+            UUID me) {
+        return discoverEvents.recommend(new DiscoverEventsQuery(me, lat, lon, radiusKm, limit))
+                .stream()
+                .map(SuggestedEventResponse::from)
+                .toList();
     }
 }
