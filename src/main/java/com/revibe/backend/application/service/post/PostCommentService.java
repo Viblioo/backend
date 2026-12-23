@@ -54,12 +54,15 @@ public class PostCommentService implements PostCommentUseCase {
 
     @Override
     @Transactional
-    public CommentView add(UUID postId, UUID userId, String body) {
+    public CommentView add(UUID postId, UUID userId, String body, @Nullable
+    UUID replyToId) {
         Post post = access.requireVisible(postId, userId);
-        PostComment comment = commentRepository.save(PostComment.create(post.getId(), userId, body));
+        PostComment comment = commentRepository.save(replyToId == null
+                ? PostComment.create(post.getId(), userId, body)
+                : requireVisibleComment(postId, replyToId, userId).reply(userId, body));
         PublicUser author = userQuery.findActive(userId).orElseThrow(UserNotFoundException::new);
         log.info("Comentario {} de {} en la publicación {}", comment.getId(), userId, postId);
-        return toView(comment, postPhotos.toCard(author), userId, post.getAuthorId());
+        return toView(comment, postPhotos.toCard(author), 0, userId, post.getAuthorId());
     }
 
     @Override
@@ -70,7 +73,32 @@ public class PostCommentService implements PostCommentUseCase {
         Post post = access.requireVisible(postId, userId);
         int size = resolvePageSize(limit);
         // Uno de más para saber si hay otra página sin hacer un COUNT
-        List<PostComment> rows = commentRepository.findPage(postId, userId, after, size + 1);
+        return toPage(commentRepository.findPage(postId, userId, after, size + 1), size, post, userId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public CommentPage listReplies(UUID postId, UUID commentId, UUID userId, @Nullable
+    PostCursor after, @Nullable
+    Integer limit) {
+        Post post = access.requireVisible(postId, userId);
+        requireVisibleComment(postId, commentId, userId);
+        int size = resolvePageSize(limit);
+        return toPage(commentRepository.findReplies(commentId, userId, after, size + 1), size, post, userId);
+    }
+
+    /** El comentario, si es de esa publicación y puede verlo. Una respuesta solo se ve si se ve el que abre su hilo. */
+    private PostComment requireVisibleComment(UUID postId, UUID commentId, UUID userId) {
+        PostComment comment = commentRepository.findVisible(commentId, userId)
+                .filter(found -> found.getPostId().equals(postId))
+                .orElseThrow(CommentNotFoundException::new);
+        if (comment.isReply() && commentRepository.findVisible(comment.threadId(), userId).isEmpty()) {
+            throw new CommentNotFoundException();
+        }
+        return comment;
+    }
+
+    private CommentPage toPage(List<PostComment> rows, int size, Post post, UUID userId) {
         boolean hasMore = rows.size() > size;
         List<PostComment> page = hasMore ? rows.subList(0, size) : rows;
 
@@ -78,9 +106,14 @@ public class PostCommentService implements PostCommentUseCase {
         Map<UUID, UserCardView> authors = userQuery.findActiveByIds(authorIds)
                 .stream()
                 .collect(Collectors.toMap(PublicUser::id, postPhotos::toCard));
+        List<UUID> threadIds = page.stream().filter(comment -> !comment.isReply()).map(PostComment::getId).toList();
+        Map<UUID, Long> replyCounts = threadIds.isEmpty()
+                ? Map.of()
+                : commentRepository.countReplies(threadIds, userId);
         List<CommentView> comments = page.stream()
                 .filter(comment -> authors.containsKey(comment.getAuthorId()))
-                .map(comment -> toView(comment, authors.get(comment.getAuthorId()), userId, post.getAuthorId()))
+                .map(comment -> toView(comment, authors.get(comment.getAuthorId()),
+                        replyCounts.getOrDefault(comment.getId(), 0L), userId, post.getAuthorId()))
                 .toList();
 
         // Igual que en la feed: el cursor sale de la última fila leída, no de la última que se enseña
@@ -106,9 +139,10 @@ public class PostCommentService implements PostCommentUseCase {
         log.info("Comentario {} de la publicación {} borrado por {}", comment.getId(), postId, userId);
     }
 
-    private static CommentView toView(PostComment comment, UserCardView author, UUID viewerId, UUID postAuthorId) {
-        return new CommentView(comment.getId(), author, comment.getBody(), comment.getCreatedAt(),
-                comment.canBeDeletedBy(viewerId, postAuthorId));
+    private static CommentView toView(PostComment comment, UserCardView author, long replyCount, UUID viewerId,
+            UUID postAuthorId) {
+        return new CommentView(comment.getId(), comment.getParentId(), author, comment.getBody(),
+                comment.getCreatedAt(), replyCount, comment.canBeDeletedBy(viewerId, postAuthorId));
     }
 
     private int resolvePageSize(@Nullable

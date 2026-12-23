@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.revibe.backend.application.ports.input.post.CommentPage;
+import com.revibe.backend.application.ports.input.post.CommentView;
 import com.revibe.backend.application.ports.output.album.AlbumRepositoryPort;
 import com.revibe.backend.application.ports.output.album.PhotoRepositoryPort;
 import com.revibe.backend.application.ports.output.post.PostCommentRepositoryPort;
@@ -26,6 +27,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -69,13 +71,50 @@ class PostCommentServiceTest {
         PostComment extra = comment(commenter, NOW.plusSeconds(2));
         when(access.requireVisible(post.getId(), me)).thenReturn(post);
         when(commentRepository.findPage(post.getId(), me, null, 3)).thenReturn(List.of(mine, theirs, extra));
+        when(commentRepository.countReplies(List.of(mine.getId(), theirs.getId()), me))
+                .thenReturn(Map.of(theirs.getId(), 3L));
         givenActive(me, commenter);
 
         CommentPage page = service().list(post.getId(), me, null, 2);
 
         assertThat(page.comments()).extracting("id").containsExactly(mine.getId(), theirs.getId());
         assertThat(page.comments()).extracting("canDelete").containsExactly(true, false);
+        assertThat(page.comments()).extracting("replyCount").containsExactly(0L, 3L);
         assertThat(page.nextCursor()).isEqualTo(new PostCursor(theirs.getCreatedAt(), theirs.getId()));
+    }
+
+    @Test
+    void answeringAReplyStaysInTheSameThread() {
+        PostComment root = comment(commenter, NOW);
+        PostComment reply = reply(root, postAuthor);
+        when(access.requireVisible(post.getId(), me)).thenReturn(post);
+        when(commentRepository.findVisible(reply.getId(), me)).thenReturn(Optional.of(reply));
+        when(commentRepository.findVisible(root.getId(), me)).thenReturn(Optional.of(root));
+        when(commentRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(userQuery.findActive(me))
+                .thenReturn(Optional.of(new PublicUser(me, "me", "Test", null, null, null, false)));
+
+        CommentView view = service().add(post.getId(), me, "Hola", reply.getId());
+
+        assertThat(view.parentId()).isEqualTo(root.getId());
+        assertThat(view.replyCount()).isZero();
+    }
+
+    @Test
+    void cannotAnswerAHiddenThreadOrAnotherPostsComment() {
+        PostComment root = comment(commenter, NOW);
+        PostComment reply = reply(root, postAuthor);
+        PostComment elsewhere = new PostComment(UUID.randomUUID(), UUID.randomUUID(), commenter, null, "Hola", NOW);
+        when(access.requireVisible(post.getId(), me)).thenReturn(post);
+        when(commentRepository.findVisible(reply.getId(), me)).thenReturn(Optional.of(reply));
+        when(commentRepository.findVisible(root.getId(), me)).thenReturn(Optional.empty());
+        when(commentRepository.findVisible(elsewhere.getId(), me)).thenReturn(Optional.of(elsewhere));
+
+        for (UUID target : List.of(reply.getId(), root.getId(), elsewhere.getId())) {
+            assertThatThrownBy(() -> service().add(post.getId(), me, "Hola", target))
+                    .isInstanceOf(CommentNotFoundException.class);
+        }
+        verify(commentRepository, never()).save(any());
     }
 
     @Test
@@ -122,7 +161,11 @@ class PostCommentServiceTest {
                 .toList());
     }
 
+    private PostComment reply(PostComment root, UUID author) {
+        return new PostComment(UUID.randomUUID(), post.getId(), author, root.getId(), "Hola", NOW.plusSeconds(1));
+    }
+
     private PostComment comment(UUID author, Instant createdAt) {
-        return new PostComment(UUID.randomUUID(), post.getId(), author, "Hola", createdAt);
+        return new PostComment(UUID.randomUUID(), post.getId(), author, null, "Hola", createdAt);
     }
 }
