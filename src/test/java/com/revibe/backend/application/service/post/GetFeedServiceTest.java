@@ -112,8 +112,8 @@ class GetFeedServiceTest {
     }
 
     private GetFeedService service() {
-        return new GetFeedService(postQuery,
-                new PostPhotos(albumRepository, photoRepository, userQuery, fileStorage, postLikes), 20, 50);
+        PostPhotos postPhotos = new PostPhotos(albumRepository, photoRepository, userQuery, fileStorage, postLikes);
+        return new GetFeedService(postQuery, new PostPages(postPhotos, 20, 50));
     }
 
     private void givenPhotos(Photo... photos) {
