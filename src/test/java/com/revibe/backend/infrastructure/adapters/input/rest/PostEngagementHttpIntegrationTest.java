@@ -173,12 +173,16 @@ class PostEngagementHttpIntegrationTest extends IntegrationTest {
                         RETURNING id
                         """,
                 UUID.class, albumId, by.id(), HASH);
+        // En una sola sentencia: la portada (fk_post_cover) se comprueba al cerrar la transacción
         UUID id = jdbc.queryForObject("""
-                INSERT INTO post (author_id, event_id, title, place_name, lat, lon, cover_photo_id)
-                VALUES (?, ?, 'Cena', 'Madrid', 40.416775, -3.70379, ?)
-                RETURNING id
+                WITH p AS (
+                  INSERT INTO post (author_id, event_id, title, place_name, lat, lon, cover_photo_id)
+                  VALUES (?, ?, 'Cena', 'Madrid', 40.416775, -3.70379, ?)
+                  RETURNING id, cover_photo_id)
+                INSERT INTO post_photo (post_id, photo_id, position)
+                SELECT id, cover_photo_id, 0 FROM p
+                RETURNING post_id
                 """, UUID.class, by.id(), eventId, photoId);
-        jdbc.update("INSERT INTO post_photo (post_id, photo_id, position) VALUES (?, ?, 0)", id, photoId);
         return id;
     }
 
