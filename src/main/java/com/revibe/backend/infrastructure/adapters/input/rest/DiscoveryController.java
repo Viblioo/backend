@@ -3,6 +3,7 @@ package com.revibe.backend.infrastructure.adapters.input.rest;
 import com.revibe.backend.application.ports.input.discovery.DiscoverEventsQuery;
 import com.revibe.backend.application.ports.input.discovery.DiscoverEventsUseCase;
 import com.revibe.backend.application.ports.input.discovery.DiscoverUsersUseCase;
+import com.revibe.backend.application.ports.input.discovery.DismissSuggestionUseCase;
 import com.revibe.backend.application.ports.input.discovery.ExplorePostsUseCase;
 import com.revibe.backend.infrastructure.adapters.input.rest.dto.ExploreResponse;
 import com.revibe.backend.infrastructure.adapters.input.rest.dto.SuggestedEventResponse;
@@ -15,10 +16,15 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 @Tag(name = "Discovery", description = "Recomendaciones para el usuario de la sesión")
@@ -30,6 +36,7 @@ public class DiscoveryController {
     private final DiscoverUsersUseCase discoverUsers;
     private final DiscoverEventsUseCase discoverEvents;
     private final ExplorePostsUseCase explorePosts;
+    private final DismissSuggestionUseCase dismissSuggestion;
 
     @Operation(summary = "Personas que quizá conozcas", description = "Gente que te sigue, que ha estado en un plan "
             + "contigo o a la que siguen los que sigues, mejores primero. Si faltan, las cuentas públicas con más "
@@ -100,5 +107,57 @@ public class DiscoveryController {
             @Parameter(hidden = true) @AuthenticationPrincipal
             UUID me) {
         return ExploreResponse.from(explorePosts.explore(me, offset, limit));
+    }
+
+    @Operation(summary = "No me interesa esta persona", description = "Deja de salir en tus sugerencias. Solo eso: la "
+            + "puedes seguir encontrando y siguiendo. Repetirlo no hace nada.")
+    @ApiResponse(responseCode = "204", description = "Descartada")
+    @ApiResponse(responseCode = "401", description = "Sin token o token no válido")
+    @ApiResponse(responseCode = "404", description = "No existe, no está activa o hay un bloqueo", content = @Content(mediaType = "application/problem+json"))
+    @PostMapping("/users/{userId}/dismiss")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void dismissUser(@PathVariable
+    UUID userId,
+            @Parameter(hidden = true) @AuthenticationPrincipal
+            UUID me) {
+        dismissSuggestion.dismissUser(me, userId);
+    }
+
+    @Operation(summary = "Deshacer No me interesa (persona)", description = "Puede volver a salir en tus sugerencias.")
+    @ApiResponse(responseCode = "204", description = "Ya no está descartada")
+    @ApiResponse(responseCode = "401", description = "Sin token o token no válido")
+    @DeleteMapping("/users/{userId}/dismiss")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void restoreUser(@PathVariable
+    UUID userId,
+            @Parameter(hidden = true) @AuthenticationPrincipal
+            UUID me) {
+        dismissSuggestion.restoreUser(me, userId);
+    }
+
+    @Operation(summary = "No me interesa este plan", description = "Deja de salir en planes recomendados y en planes de tus "
+            + "amigos. En el mapa sigue saliendo. Repetirlo no hace nada.")
+    @ApiResponse(responseCode = "204", description = "Descartado")
+    @ApiResponse(responseCode = "401", description = "Sin token o token no válido")
+    @ApiResponse(responseCode = "404", description = "No existe o no puedes verlo", content = @Content(mediaType = "application/problem+json"))
+    @PostMapping("/events/{eventId}/dismiss")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void dismissEvent(@PathVariable
+    UUID eventId,
+            @Parameter(hidden = true) @AuthenticationPrincipal
+            UUID me) {
+        dismissSuggestion.dismissEvent(me, eventId);
+    }
+
+    @Operation(summary = "Deshacer No me interesa (plan)", description = "Puede volver a salir en tus recomendaciones.")
+    @ApiResponse(responseCode = "204", description = "Ya no está descartado")
+    @ApiResponse(responseCode = "401", description = "Sin token o token no válido")
+    @DeleteMapping("/events/{eventId}/dismiss")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void restoreEvent(@PathVariable
+    UUID eventId,
+            @Parameter(hidden = true) @AuthenticationPrincipal
+            UUID me) {
+        dismissSuggestion.restoreEvent(me, eventId);
     }
 }

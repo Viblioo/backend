@@ -27,6 +27,8 @@ public class UserDiscoveryQueryAdapter implements UserDiscoveryQueryPort {
     private static final String SUGGESTABLE = """
             WHERE u.status = 'active'
               AND u.id <> :viewer
+              AND NOT EXISTS (SELECT 1 FROM discovery_dismissal d
+                               WHERE d.user_id = :viewer AND d.target_type = 'user' AND d.target_id = u.id)
               AND (u.birth_date <= :adultsBornUntil)
                   = (SELECT v.birth_date <= :adultsBornUntil FROM users v WHERE v.id = :viewer)
               AND NOT EXISTS (SELECT 1 FROM follow f

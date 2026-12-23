@@ -7,8 +7,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Planes a los que {@code viewerId} se puede unir ahora mismo: activos, sin empezar y con sitio, públicos o de solo
- * amigos de un amigo suyo. Nunca los suyos, ni aquellos con los que ya tiene relación (está, le han invitado, lo
- * rechazó, se fue o le expulsaron), ni con un bloqueo con el owner.
+ * amigos de un amigo suyo. Nunca los suyos ni los que ha descartado, ni aquellos con los que ya tiene relación (está,
+ * le han invitado, lo rechazó, se fue o le expulsaron), ni con un bloqueo con el owner.
  */
 public interface EventDiscoveryQueryPort {
 

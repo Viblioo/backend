@@ -63,6 +63,8 @@ public class EventDiscoveryQueryAdapter implements EventDiscoveryQueryPort {
                  WHERE e.status = 'active'
                    AND e.starts_at > :now
                    AND e.owner_id <> :viewer
+                   AND NOT EXISTS (SELECT 1 FROM discovery_dismissal d
+                                    WHERE d.user_id = :viewer AND d.target_type = 'event' AND d.target_id = e.id)
                    AND (e.visibility = 'public'
                         OR (e.visibility = 'friends' AND e.owner_id IN (SELECT id FROM friend)))
                    AND NOT EXISTS (SELECT 1 FROM event_participant me

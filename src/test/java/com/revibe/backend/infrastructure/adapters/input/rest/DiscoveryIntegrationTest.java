@@ -2,6 +2,7 @@ package com.revibe.backend.infrastructure.adapters.input.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -22,6 +23,7 @@ import org.springframework.data.neo4j.core.Neo4jClient;
 import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
@@ -267,6 +269,63 @@ class DiscoveryIntegrationTest extends IntegrationTest {
         assertThat(JsonPath.<Integer>read(first, "$.nextOffset")).isEqualTo(1);
         assertThat(strings(second, "$.posts[*].id")).hasSize(1).isNotEqualTo(strings(first, "$.posts[*].id"));
         assertThat(JsonPath.<Object>read(getJson("posts?offset=1000"), "$.nextOffset")).isNull();
+    }
+
+    @Test
+    void dismissedPeopleAreNotSuggestedUntilRestored() throws Exception {
+        UUID follower = data.user();
+        data.follow(follower, me);
+        UUID popular = data.user();
+        data.follow(data.user(), popular);
+        String path = "/api/v1/discover/users/{id}/dismiss";
+        assertThat(strings(discover(me, "users"), "$[*].user.id")).contains(follower.toString(), popular.toString());
+
+        call(post(path, follower), 204);
+        call(post(path, follower), 204); // repetirlo no hace nada
+        call(post(path, popular), 204);
+
+        assertThat(strings(discover(me, "users"), "$[*].user.id")).doesNotContain(follower.toString(),
+                popular.toString());
+        // Solo para quien lo descarta
+        UUID other = data.user();
+        data.follow(follower, other);
+        assertThat(strings(discover(other, "users"), "$[*].user.id")).contains(follower.toString());
+
+        call(delete(path, follower), 204);
+        call(delete(path, follower), 204);
+        assertThat(strings(discover(me, "users"), "$[*].user.id")).contains(follower.toString())
+                .doesNotContain(popular.toString());
+
+        UUID blocked = data.user();
+        data.block(blocked, me);
+        call(post(path, blocked), 404);
+        call(post(path, UUID.randomUUID()), 404);
+    }
+
+    @Test
+    void dismissedPlansAreNotRecommendedUntilRestored() throws Exception {
+        UUID friend = data.user();
+        data.befriend(me, friend);
+        UUID plan = nearby(data.event(friend, "public", "1 day"), -40);
+        String path = "/api/v1/discover/events/{id}/dismiss";
+        assertThat(strings(discover(me, AREA), "$[*].event.id")).containsExactly(plan.toString());
+
+        call(post(path, plan), 204);
+        call(post(path, plan), 204);
+
+        assertThat(strings(discover(me, AREA), "$[*].event.id")).isEmpty();
+        assertThat(strings(discover(me, "friends-plans"), "$[*].event.id")).isEmpty();
+
+        call(delete(path, plan), 204);
+        assertThat(strings(discover(me, AREA), "$[*].event.id")).containsExactly(plan.toString());
+        assertThat(strings(discover(me, "friends-plans"), "$[*].event.id")).containsExactly(plan.toString());
+
+        call(post(path, data.event(data.user(), "private", "1 day")), 404);
+        call(post(path, UUID.randomUUID()), 404);
+    }
+
+    private void call(MockHttpServletRequestBuilder request, int expectedStatus) throws Exception {
+        mvc.perform(request.header(HttpHeaders.AUTHORIZATION, bearer(me))).andExpect(status().is(expectedStatus));
     }
 
     @Test

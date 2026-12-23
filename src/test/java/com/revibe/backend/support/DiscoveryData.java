@@ -83,8 +83,9 @@ public class DiscoveryData {
     /** Un plan que empieza a esa distancia de ahora ("-1 day", "2 hours") y dura una hora. */
     public UUID event(UUID owner, String visibility, String startsIn, UUID... participants) {
         UUID id = jdbc.queryForObject("""
-                INSERT INTO event (owner_id, title, starts_at, ends_at, visibility)
-                VALUES (?, 'Cena', now() + ?::interval, now() + ?::interval + interval '1 hour', ?) RETURNING id
+                INSERT INTO event (owner_id, title, category_id, starts_at, ends_at, visibility)
+                VALUES (?, 'Cena', (SELECT min(id) FROM category), now() + ?::interval,
+                        now() + ?::interval + interval '1 hour', ?) RETURNING id
                 """, UUID.class, owner, startsIn, startsIn, visibility);
         events.add(id);
         Timestamp startsAt = jdbc.queryForObject("SELECT starts_at FROM event WHERE id = ?", Timestamp.class, id);
