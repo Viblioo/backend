@@ -196,6 +196,10 @@ class AccountIntegrationTest extends IntegrationTest {
     void deletingTheAccountAnonymizesItAndClosesEverySession() throws Exception {
         var ana = user("ana");
         var luis = user("luis");
+        jdbc.update("""
+                INSERT INTO discovery_dismissal (user_id, target_type, target_id)
+                VALUES (?, 'user', ?), (?, 'event', gen_random_uuid()), (?, 'user', ?), (?, 'event', gen_random_uuid())
+                """, ana.id(), luis.id(), ana.id(), luis.id(), ana.id(), luis.id());
         call(luis.token(), post("/api/v1/users/{id}/follow", ana.id())).andExpect(status().isOk());
         jdbc.update("UPDATE users SET bio = 'secreto' WHERE id = ?", ana.id());
         String otherSession = login(ana, "Tablet");
@@ -213,6 +217,11 @@ class AccountIntegrationTest extends IntegrationTest {
 
         Map<String, Object> row = jdbc.queryForMap("SELECT * FROM users WHERE id = ?", ana.id());
         assertThat(row.get("status")).isEqualTo("deleted");
+        // Fuera los de ana y el de luis sobre ella; el otro de luis se queda
+        assertThat(
+                jdbc.queryForList("SELECT target_type FROM discovery_dismissal WHERE user_id IN (?, ?)", String.class,
+                        ana.id(), luis.id()))
+                .containsExactly("event");
         assertThat(row.get("bio")).isNull();
         assertThat(row.get("email").toString()).endsWith("@deleted.invalid");
         assertThat(row.get("username").toString()).startsWith("deleted_");
