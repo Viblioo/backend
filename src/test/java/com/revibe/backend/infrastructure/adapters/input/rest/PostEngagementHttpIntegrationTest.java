@@ -58,6 +58,7 @@ class PostEngagementHttpIntegrationTest extends IntegrationTest {
         postId = publishedPost(author);
     }
 
+    private static final String COMMENT_LIKE = "/api/v1/posts/{p}/comments/{c}/like";
     private static final String REPLIES = "/api/v1/posts/{p}/comments/{c}/replies";
 
     @AfterEach
@@ -189,6 +190,38 @@ class PostEngagementHttpIntegrationTest extends IntegrationTest {
 
         call(follower, delete("/api/v1/posts/{p}/comments/{c}", postId, root)).andExpect(status().isNoContent());
         call(author, get("/api/v1/posts/{id}", postId)).andExpect(jsonPath("$.commentCount").value(0));
+    }
+
+    @Test
+    void commentsAndRepliesCanBeLikedOnce() throws Exception {
+        String root = commentId(comment(follower, "Raíz", null).andExpect(jsonPath("$.likeCount").value(0)));
+        String reply = commentId(comment(author, "Respuesta", root));
+
+        call(author, put(COMMENT_LIKE, postId, root)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.likeCount").value(1))
+                .andExpect(jsonPath("$.likedByMe").value(true));
+        call(author, put(COMMENT_LIKE, postId, root)).andExpect(jsonPath("$.likeCount").value(1));
+        call(stranger, put(COMMENT_LIKE, postId, root)).andExpect(jsonPath("$.likeCount").value(2));
+        call(stranger, put(COMMENT_LIKE, postId, reply)).andExpect(jsonPath("$.likeCount").value(1));
+
+        call(follower, get("/api/v1/posts/{id}/comments", postId))
+                .andExpect(jsonPath("$.comments[0].likeCount").value(2))
+                .andExpect(jsonPath("$.comments[0].likedByMe").value(false))
+                .andExpect(jsonPath("$.comments[0].replyCount").value(1));
+        call(stranger, get(REPLIES, postId, root))
+                .andExpect(jsonPath("$.comments[0].likeCount").value(1))
+                .andExpect(jsonPath("$.comments[0].likedByMe").value(true));
+
+        call(author, delete(COMMENT_LIKE, postId, root)).andExpect(jsonPath("$.likeCount").value(1))
+                .andExpect(jsonPath("$.likedByMe").value(false));
+        call(author, delete(COMMENT_LIKE, postId, root)).andExpect(jsonPath("$.likeCount").value(1));
+
+        jdbc.update("INSERT INTO user_block (blocker_id, blocked_id) VALUES (?, ?)", follower.id(), stranger.id());
+        call(stranger, put(COMMENT_LIKE, postId, root)).andExpect(status().isNotFound());
+        call(stranger, put(COMMENT_LIKE, postId, reply)).andExpect(status().isNotFound());
+
+        call(follower, delete("/api/v1/posts/{p}/comments/{c}", postId, root)).andExpect(status().isNoContent());
+        call(author, put(COMMENT_LIKE, postId, root)).andExpect(status().isNotFound());
     }
 
     private ResultActions comment(TestUser by, String body, String replyToId) throws Exception {

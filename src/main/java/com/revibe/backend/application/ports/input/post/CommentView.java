@@ -10,13 +10,16 @@ import org.springframework.lang.Nullable;
  *
  * @param parentId
  *            el comentario que abre el hilo; null si no es una respuesta
+ * @param likedByMe
+ *            si quien mira le ha dado like
  * @param replyCount
  *            respuestas que puede ver quien mira; siempre 0 en una respuesta
  * @param canDelete
  *            si quien mira puede borrarlo (lo escribió él o es el autor de la publicación)
  */
 public record CommentView(UUID id, @Nullable
-UUID parentId, UserCardView author, String body, Instant createdAt, long replyCount, boolean canDelete) {
+UUID parentId, UserCardView author, String body, Instant createdAt, long likeCount, boolean likedByMe,
+        long replyCount, boolean canDelete) {
 
     @Override
     public String toString() {

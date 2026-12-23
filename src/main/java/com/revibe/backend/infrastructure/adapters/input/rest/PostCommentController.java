@@ -4,6 +4,7 @@ import com.revibe.backend.application.ports.input.post.PostCommentUseCase;
 import com.revibe.backend.infrastructure.adapters.input.rest.dto.CommentPageResponse;
 import com.revibe.backend.infrastructure.adapters.input.rest.dto.CommentResponse;
 import com.revibe.backend.infrastructure.adapters.input.rest.dto.CreateCommentRequest;
+import com.revibe.backend.infrastructure.adapters.input.rest.dto.PostLikeResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -19,6 +20,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -83,6 +85,32 @@ public class PostCommentController {
             UUID userId) {
         var comment = commentUseCase.add(postId, userId, request.body(), request.replyToId());
         return ResponseEntity.status(HttpStatus.CREATED).body(CommentResponse.from(comment));
+    }
+
+    @Operation(summary = "Dar like a un comentario", description = "También a una respuesta. Repetirlo no cuenta dos veces. Devuelve cómo queda.")
+    @ApiResponse(responseCode = "200", description = "Likes del comentario")
+    @ApiResponse(responseCode = "401", description = "Sin token o token no válido")
+    @ApiResponse(responseCode = "404", description = "La publicación o el comentario no existen o no puedes verlos", content = @Content(mediaType = "application/problem+json"))
+    @PutMapping("/{commentId}/like")
+    public ResponseEntity<PostLikeResponse> like(@PathVariable
+    UUID postId, @PathVariable
+    UUID commentId,
+            @Parameter(hidden = true) @AuthenticationPrincipal
+            UUID userId) {
+        return ResponseEntity.ok(PostLikeResponse.from(commentUseCase.like(postId, commentId, userId)));
+    }
+
+    @Operation(summary = "Quitar like a un comentario", description = "Sin like no hace nada. Devuelve cómo queda.")
+    @ApiResponse(responseCode = "200", description = "Likes del comentario")
+    @ApiResponse(responseCode = "401", description = "Sin token o token no válido")
+    @ApiResponse(responseCode = "404", description = "La publicación o el comentario no existen o no puedes verlos", content = @Content(mediaType = "application/problem+json"))
+    @DeleteMapping("/{commentId}/like")
+    public ResponseEntity<PostLikeResponse> unlike(@PathVariable
+    UUID postId, @PathVariable
+    UUID commentId,
+            @Parameter(hidden = true) @AuthenticationPrincipal
+            UUID userId) {
+        return ResponseEntity.ok(PostLikeResponse.from(commentUseCase.unlike(postId, commentId, userId)));
     }
 
     @Operation(summary = "Borrar comentario", description = "Quien lo escribió o el autor de la publicación. Con él se borran sus respuestas.")

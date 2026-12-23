@@ -36,6 +36,15 @@ public interface PostCommentRepositoryPort {
     List<PostComment> findReplies(UUID parentId, UUID viewerId, @Nullable
     PostCursor after, int limit);
 
-    /** Cuántas respuestas de cada comentario puede ver {@code viewerId}. Los que no tienen no vienen en el mapa. */
-    Map<UUID, Long> countReplies(Collection<UUID> parentIds, UUID viewerId);
+    /** Da like. Si ya lo tenía no cambia nada. Lanza CommentNotFoundException si se ha borrado mientras tanto. */
+    void like(UUID commentId, UUID userId);
+
+    /** Quita el like. Si no lo tenía no cambia nada. */
+    void unlike(UUID commentId, UUID userId);
+
+    /**
+     * Likes y respuestas de cada comentario, en una consulta. Un comentario que no exista no viene en el mapa. Mapa
+     * vacío si {@code commentIds} está vacía.
+     */
+    Map<UUID, CommentStats> findStats(Collection<UUID> commentIds, UUID viewerId);
 }

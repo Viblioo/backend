@@ -3,6 +3,7 @@ package com.revibe.backend.infrastructure.adapters.output.persistence.postgres;
 import static com.revibe.backend.infrastructure.adapters.output.persistence.postgres.ExpensePersistenceAdapter.instant;
 import static com.revibe.backend.infrastructure.adapters.output.persistence.postgres.ExpensePersistenceAdapter.timestamp;
 
+import com.revibe.backend.application.ports.output.post.CommentStats;
 import com.revibe.backend.application.ports.output.post.PostCommentRepositoryPort;
 import com.revibe.backend.application.ports.output.post.PostCursor;
 import com.revibe.backend.domain.exception.CommentNotFoundException;
@@ -10,11 +11,11 @@ import com.revibe.backend.domain.model.PostComment;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -40,6 +41,18 @@ public class PostCommentPersistenceAdapter implements PostCommentRepositoryPort 
     private static final String THREADS = " AND c.post_id = :of AND c.parent_id IS NULL";
     private static final String REPLIES = " AND c.parent_id = :of";
     private static final String ORDER = " ORDER BY c.created_at, c.id LIMIT :limit";
+
+    // Solo cuenta las respuestas que se ven, con las mismas reglas que VISIBLE
+    private static final String STATS = """
+            SELECT t.id,
+                   (SELECT count(*) FROM post_comment_like l WHERE l.comment_id = t.id) AS like_count,
+                   EXISTS (SELECT 1 FROM post_comment_like l
+                            WHERE l.comment_id = t.id AND l.user_id = :viewer) AS liked_by_me,
+                   (SELECT count(*)""" + VISIBLE + """
+             AND c.parent_id = t.id) AS reply_count
+              FROM post_comment t
+             WHERE t.id IN (:ids)
+            """;
 
     private final JdbcClient jdbc;
 
@@ -101,18 +114,38 @@ public class PostCommentPersistenceAdapter implements PostCommentRepositoryPort 
     }
 
     @Override
-    public Map<UUID, Long> countReplies(Collection<UUID> parentIds, UUID viewerId) {
-        if (parentIds.isEmpty()) {
-            return Map.of();
+    public void like(UUID commentId, UUID userId) {
+        try {
+            // ON CONFLICT: dos likes a la vez del mismo usuario dejan uno, sin error
+            jdbc.sql("""
+                    INSERT INTO post_comment_like (comment_id, user_id) VALUES (:commentId, :userId)
+                    ON CONFLICT DO NOTHING
+                    """).param("commentId", commentId).param("userId", userId).update();
+        } catch (DataIntegrityViolationException e) {
+            throw new CommentNotFoundException();
         }
-        return jdbc.sql("SELECT c.parent_id, count(*) AS replies" + VISIBLE
-                + " AND c.parent_id IN (:ids) GROUP BY c.parent_id")
-                .param("ids", parentIds)
-                .param("viewer", viewerId)
-                .query((rs, rowNum) -> Map.entry(rs.getObject("parent_id", UUID.class), rs.getLong("replies")))
-                .list()
-                .stream()
-                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+    }
+
+    @Override
+    public void unlike(UUID commentId, UUID userId) {
+        jdbc.sql("DELETE FROM post_comment_like WHERE comment_id = :commentId AND user_id = :userId")
+                .param("commentId", commentId)
+                .param("userId", userId)
+                .update();
+    }
+
+    @Override
+    public Map<UUID, CommentStats> findStats(Collection<UUID> commentIds, UUID viewerId) {
+        Map<UUID, CommentStats> stats = new HashMap<>();
+        // Un IN () vacío es SQL no válido: sin ids no hace falta ir a la base de datos
+        if (commentIds.isEmpty()) {
+            return stats;
+        }
+        jdbc.sql(STATS).param("ids", commentIds).param("viewer", viewerId).query(rs -> {
+            stats.put(rs.getObject("id", UUID.class), new CommentStats(rs.getLong("like_count"),
+                    rs.getBoolean("liked_by_me"), rs.getLong("reply_count")));
+        });
+        return stats;
     }
 
     private List<PostComment> page(String filter, UUID of, UUID viewerId, @Nullable

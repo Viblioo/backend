@@ -27,6 +27,12 @@ public interface PostCommentUseCase {
     PostCursor after, @Nullable
     Integer limit);
 
+    /** Da like a un comentario o a una respuesta que puede ver. Repetirlo no cuenta dos veces. Devuelve cómo queda. */
+    PostLikeView like(UUID postId, UUID commentId, UUID userId);
+
+    /** Quita el like. Sin like no hace nada. */
+    PostLikeView unlike(UUID postId, UUID commentId, UUID userId);
+
     /** Lo borra quien lo escribió o el autor de la publicación. Con él se van sus respuestas. */
     void delete(UUID postId, UUID commentId, UUID userId);
 }

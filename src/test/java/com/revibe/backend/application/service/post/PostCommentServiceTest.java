@@ -12,6 +12,7 @@ import com.revibe.backend.application.ports.input.post.CommentPage;
 import com.revibe.backend.application.ports.input.post.CommentView;
 import com.revibe.backend.application.ports.output.album.AlbumRepositoryPort;
 import com.revibe.backend.application.ports.output.album.PhotoRepositoryPort;
+import com.revibe.backend.application.ports.output.post.CommentStats;
 import com.revibe.backend.application.ports.output.post.PostCommentRepositoryPort;
 import com.revibe.backend.application.ports.output.post.PostCursor;
 import com.revibe.backend.application.ports.output.post.PostLikePort;
@@ -71,8 +72,8 @@ class PostCommentServiceTest {
         PostComment extra = comment(commenter, NOW.plusSeconds(2));
         when(access.requireVisible(post.getId(), me)).thenReturn(post);
         when(commentRepository.findPage(post.getId(), me, null, 3)).thenReturn(List.of(mine, theirs, extra));
-        when(commentRepository.countReplies(List.of(mine.getId(), theirs.getId()), me))
-                .thenReturn(Map.of(theirs.getId(), 3L));
+        when(commentRepository.findStats(List.of(mine.getId(), theirs.getId()), me))
+                .thenReturn(Map.of(theirs.getId(), new CommentStats(5, true, 3)));
         givenActive(me, commenter);
 
         CommentPage page = service().list(post.getId(), me, null, 2);
@@ -80,6 +81,8 @@ class PostCommentServiceTest {
         assertThat(page.comments()).extracting("id").containsExactly(mine.getId(), theirs.getId());
         assertThat(page.comments()).extracting("canDelete").containsExactly(true, false);
         assertThat(page.comments()).extracting("replyCount").containsExactly(0L, 3L);
+        assertThat(page.comments()).extracting("likeCount").containsExactly(0L, 5L);
+        assertThat(page.comments()).extracting("likedByMe").containsExactly(false, true);
         assertThat(page.nextCursor()).isEqualTo(new PostCursor(theirs.getCreatedAt(), theirs.getId()));
     }
 
@@ -115,6 +118,17 @@ class PostCommentServiceTest {
                     .isInstanceOf(CommentNotFoundException.class);
         }
         verify(commentRepository, never()).save(any());
+    }
+
+    @Test
+    void cannotLikeACommentItCannotSee() {
+        PostComment comment = comment(commenter, NOW);
+        when(access.requireVisible(post.getId(), me)).thenReturn(post);
+        when(commentRepository.findVisible(comment.getId(), me)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service().like(post.getId(), comment.getId(), me))
+                .isInstanceOf(CommentNotFoundException.class);
+        verify(commentRepository, never()).like(any(), any());
     }
 
     @Test
