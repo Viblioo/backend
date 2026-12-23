@@ -82,6 +82,8 @@ class PostHttpIntegrationTest extends IntegrationTest {
                 .andExpect(jsonPath("$.photos[0].id").value(b.toString()))
                 .andExpect(jsonPath("$.cover.id").value(a.toString()))
                 .andExpect(jsonPath("$.cover.url").isNotEmpty())
+                .andExpect(jsonPath("$.cover.mediaType").value("photo"))
+                .andExpect(jsonPath("$.cover.posterUrl").doesNotExist())
                 .andReturn()
                 .getResponse()
                 .getContentAsString()).get("id").asString();

@@ -46,7 +46,7 @@ public class PostController {
     private final GetPostUseCase getPostUseCase;
     private final LikePostUseCase likePostUseCase;
 
-    @Operation(summary = "Crear publicación", description = "Fotos del álbum de un plan en el que participas, una de ellas de portada, con título y lugar. Solo cuando el plan ha terminado y el álbum está revelado. Todas las fotos tienen que ser del mismo plan.")
+    @Operation(summary = "Crear publicación", description = "Fotos y vídeos del álbum de un plan en el que participas (photoIds vale para los dos), uno de ellos de portada, con título y lugar. Solo cuando el plan ha terminado y el álbum está revelado. Todos tienen que ser del mismo plan. Cada elemento de la respuesta dice su mediaType; los vídeos traen durationMs y posterUrl.")
     @ApiResponse(responseCode = "201", description = "Publicación creada")
     @ApiResponse(responseCode = "400", description = "Datos no válidos, fotos de otro plan o borradas, o portada que no está entre las fotos", content = @Content(mediaType = "application/problem+json"))
     @ApiResponse(responseCode = "401", description = "Sin token o token no válido")
