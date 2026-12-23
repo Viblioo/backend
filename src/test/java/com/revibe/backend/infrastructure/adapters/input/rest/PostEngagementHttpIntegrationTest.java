@@ -224,6 +224,39 @@ class PostEngagementHttpIntegrationTest extends IntegrationTest {
         call(author, put(COMMENT_LIKE, postId, root)).andExpect(status().isNotFound());
     }
 
+    @Test
+    void commentsRepliesAndMentionsNotify() throws Exception {
+        String root = commentId(comment(follower, "¡Qué bien! 🎉👨‍👩‍👧", null)
+                .andExpect(jsonPath("$.body").value("¡Qué bien! 🎉👨‍👩‍👧")));
+        awaitNotification(author, "post_comment", postId.toString());
+        String reply = commentId(comment(author, "Gracias", root));
+        awaitNotification(follower, "comment_reply", root);
+
+        String username = jdbc.queryForObject("SELECT username::text FROM users WHERE id = ?", String.class,
+                stranger.id());
+        String mention = commentId(comment(follower, "Mira @" + username.toUpperCase() + ".", reply));
+        awaitNotification(stranger, "mention", mention);
+        call(stranger, get("/api/v1/notifications"))
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].entityType").value("comment"))
+                .andExpect(jsonPath("$.items[0].data.postId").value(postId.toString()))
+                .andExpect(jsonPath("$.items[0].data.threadId").value(root));
+    }
+
+    /** Se entregan en otro hilo después del commit. */
+    private void awaitNotification(TestUser to, String type, String entityId) throws Exception {
+        for (int i = 0; i < 100; i++) {
+            Integer found = jdbc.queryForObject(
+                    "SELECT count(*) FROM notification WHERE to_user_id = ? AND type = ? AND entity_id = ?::uuid",
+                    Integer.class, to.id(), type, entityId);
+            if (found == 1) {
+                return;
+            }
+            Thread.sleep(50);
+        }
+        throw new AssertionError("No ha llegado " + type);
+    }
+
     private ResultActions comment(TestUser by, String body, String replyToId) throws Exception {
         String replyTo = replyToId == null ? "null" : '"' + replyToId + '"';
         return call(by, post("/api/v1/posts/{id}/comments", postId).contentType(MediaType.APPLICATION_JSON)

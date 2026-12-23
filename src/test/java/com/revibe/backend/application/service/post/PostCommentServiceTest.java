@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -64,6 +65,8 @@ class PostCommentServiceTest {
     private FileStoragePort fileStorage;
     @Mock
     private PostLikePort postLikes;
+    @Mock
+    private CommentNotifier notifier;
 
     @Test
     void pagesInConversationOrderAndSaysWhatICanDelete() {
@@ -101,6 +104,7 @@ class PostCommentServiceTest {
 
         assertThat(view.parentId()).isEqualTo(root.getId());
         assertThat(view.replyCount()).isZero();
+        verify(notifier).commented(eq(post), any(), eq(reply)); // avisa a quien se responde, no a quien abrió el hilo
     }
 
     @Test
@@ -164,7 +168,8 @@ class PostCommentServiceTest {
 
     private PostCommentService service() {
         return new PostCommentService(access, postRepository, commentRepository, userQuery,
-                new PostPhotos(albumRepository, photoRepository, userQuery, fileStorage, postLikes), 20, 50);
+                new PostPhotos(albumRepository, photoRepository, userQuery, fileStorage, postLikes), notifier, 20,
+                50);
     }
 
     private void givenActive(UUID... userIds) {

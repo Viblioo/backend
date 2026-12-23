@@ -40,6 +40,11 @@ UUID fromUserId, NotificationEntityType entityType, UUID entityId, Map<String, S
     /** Id de la solicitud de seguimiento, para aceptarla o rechazarla desde la actividad. */
     public static final String DATA_REQUEST_ID = "requestId";
 
+    /** Id de la publicación, para abrir uno de sus comentarios (sus rutas cuelgan de ella). */
+    public static final String DATA_POST_ID = "postId";
+    /** Id del comentario que abre el hilo, para enseñar sus respuestas. */
+    public static final String DATA_THREAD_ID = "threadId";
+
     public NotificationRequest {
         Objects.requireNonNull(type, "type");
         Objects.requireNonNull(toUserId, "toUserId");

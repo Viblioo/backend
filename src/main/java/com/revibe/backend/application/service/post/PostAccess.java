@@ -36,6 +36,11 @@ public class PostAccess {
         return post;
     }
 
+    /** Si {@code viewerId} puede ver la publicación, con las mismas reglas que {@link #requireVisible}. */
+    boolean canView(Post post, UUID viewerId) {
+        return canView(post.getAuthorId(), viewerId);
+    }
+
     /**
      * Comprueba que {@code viewerId} puede ver las publicaciones de {@code authorId}, con las mismas reglas y errores
      * que sus listas de seguidores: 404 si no existe, no está activo o hay un bloqueo, y 403 si es privada y no la

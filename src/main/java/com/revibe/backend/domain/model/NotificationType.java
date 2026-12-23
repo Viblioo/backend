@@ -24,7 +24,11 @@ public enum NotificationType {
     PHOTO_LIKE(false),
     /** Comentario en tu foto. Entidad: PHOTO. */
     PHOTO_COMMENT(true),
-    /** Te mencionan en un comentario. Entidad: COMMENT. */
+    /** Comentario en tu publicación. Entidad: POST. */
+    POST_COMMENT(true),
+    /** Responden a tu comentario. Entidad: COMMENT, el tuyo. */
+    COMMENT_REPLY(true),
+    /** Te mencionan en un comentario. Entidad: COMMENT, el que te menciona. */
     MENTION(true),
     /** Te etiquetan en una foto. Entidad: PHOTO. */
     PHOTO_TAG(false),

@@ -42,6 +42,9 @@ public class UserQueryAdapter implements UserQueryPort {
     private static final String FIND_ACTIVE_BY_IDS = "SELECT " + COLUMNS + " FROM users u WHERE u.id IN (:ids) "
             + "AND u.status = 'active'";
 
+    private static final String FIND_ACTIVE_BY_USERNAMES = "SELECT " + COLUMNS + " FROM users u "
+            + "WHERE u.username = ANY(CAST(:usernames AS citext[])) AND u.status = 'active'";
+
     private final JdbcClient jdbc;
 
     @Override
@@ -70,6 +73,14 @@ public class UserQueryAdapter implements UserQueryPort {
         }
         // JdbcClient expande la colección a (?, ?, ...)
         return jdbc.sql(FIND_ACTIVE_BY_IDS).param("ids", userIds).query(UserQueryAdapter::map).list();
+    }
+
+    @Override
+    public List<PublicUser> findActiveByUsernames(Collection<String> usernames) {
+        return jdbc.sql(FIND_ACTIVE_BY_USERNAMES)
+                .param("usernames", usernames.toArray(String[]::new))
+                .query(UserQueryAdapter::map)
+                .list();
     }
 
     private static PublicUser map(ResultSet rs, int rowNum) throws SQLException {

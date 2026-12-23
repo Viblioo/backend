@@ -36,11 +36,13 @@ public class PostCommentService implements PostCommentUseCase {
     private final PostCommentRepositoryPort commentRepository;
     private final UserQueryPort userQuery;
     private final PostPhotos postPhotos;
+    private final CommentNotifier notifier;
     private final int pageSizeDefault;
     private final int pageSizeMax;
 
     public PostCommentService(PostAccess access, PostRepositoryPort postRepository,
             PostCommentRepositoryPort commentRepository, UserQueryPort userQuery, PostPhotos postPhotos,
+            CommentNotifier notifier,
             @Value("${revibe.post-comments.page-size-default:20}")
             int pageSizeDefault,
             @Value("${revibe.post-comments.page-size-max:50}")
@@ -50,6 +52,7 @@ public class PostCommentService implements PostCommentUseCase {
         this.commentRepository = commentRepository;
         this.userQuery = userQuery;
         this.postPhotos = postPhotos;
+        this.notifier = notifier;
         this.pageSizeDefault = pageSizeDefault;
         this.pageSizeMax = pageSizeMax;
     }
@@ -59,9 +62,11 @@ public class PostCommentService implements PostCommentUseCase {
     public CommentView add(UUID postId, UUID userId, String body, @Nullable
     UUID replyToId) {
         Post post = access.requireVisible(postId, userId);
-        PostComment comment = commentRepository.save(replyToId == null
+        PostComment repliedTo = replyToId == null ? null : requireVisibleComment(postId, replyToId, userId);
+        PostComment comment = commentRepository.save(repliedTo == null
                 ? PostComment.create(post.getId(), userId, body)
-                : requireVisibleComment(postId, replyToId, userId).reply(userId, body));
+                : repliedTo.reply(userId, body));
+        notifier.commented(post, comment, repliedTo);
         PublicUser author = userQuery.findActive(userId).orElseThrow(UserNotFoundException::new);
         log.info("Comentario {} de {} en la publicación {}", comment.getId(), userId, postId);
         return toView(comment, postPhotos.toCard(author), CommentStats.NONE, userId, post.getAuthorId());
