@@ -146,14 +146,18 @@ class FeedHttpIntegrationTest extends IntegrationTest {
                         RETURNING id
                         """,
                 UUID.class, author.id(), HASH, eventId);
+        // En una sola sentencia: la portada (fk_post_cover) se comprueba al cerrar la transacción
         UUID postId = jdbc.queryForObject(
                 """
-                        INSERT INTO post (author_id, event_id, title, place_name, lat, lon, cover_photo_id, created_at)
-                        VALUES (?, ?, 'Cena', 'Madrid', 40.416775, -3.70379, ?, now() - ?::interval)
-                        RETURNING id
+                        WITH p AS (
+                          INSERT INTO post (author_id, event_id, title, place_name, lat, lon, cover_photo_id, created_at)
+                          VALUES (?, ?, 'Cena', 'Madrid', 40.416775, -3.70379, ?, now() - ?::interval)
+                          RETURNING id, cover_photo_id)
+                        INSERT INTO post_photo (post_id, photo_id, position)
+                        SELECT id, cover_photo_id, 0 FROM p
+                        RETURNING post_id
                         """,
                 UUID.class, author.id(), eventId, photoId, ago);
-        jdbc.update("INSERT INTO post_photo (post_id, photo_id, position) VALUES (?, ?, 0)", postId, photoId);
         return postId;
     }
 
