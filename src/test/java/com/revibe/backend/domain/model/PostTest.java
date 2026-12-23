@@ -26,7 +26,7 @@ class PostTest {
 
     @Test
     void createStripsTextAndKeepsPhotoOrder() {
-        Post post = Post.create(author, eventId, "  Cena  ", " Madrid ", LAT, LON, List.of(b, a), a);
+        Post post = Post.create(author, eventId, "  Cena  ", null, " Madrid ", LAT, LON, List.of(b, a), a);
 
         assertThat(post.getTitle()).isEqualTo("Cena");
         assertThat(post.getPlaceName()).isEqualTo("Madrid");
@@ -36,7 +36,7 @@ class PostTest {
 
     @Test
     void coverMustBeOneOfThePhotos() {
-        assertThatThrownBy(() -> Post.create(author, eventId, "Cena", "Madrid", LAT, LON, List.of(a), b))
+        assertThatThrownBy(() -> Post.create(author, eventId, "Cena", null, "Madrid", LAT, LON, List.of(a), b))
                 .isInstanceOf(InvalidPostDataException.class)
                 .extracting("field")
                 .isEqualTo("coverPhotoId");
@@ -52,19 +52,19 @@ class PostTest {
 
     @Test
     void rejectsBlankTitleAndHalfALocation() {
-        assertThatThrownBy(() -> Post.create(author, eventId, "   ", "Madrid", LAT, LON, List.of(a), a))
+        assertThatThrownBy(() -> Post.create(author, eventId, "   ", null, "Madrid", LAT, LON, List.of(a), a))
                 .extracting("field")
                 .isEqualTo("title");
-        assertThatThrownBy(() -> Post.create(author, eventId, "Cena", "Madrid", LAT, null, List.of(a), a))
+        assertThatThrownBy(() -> Post.create(author, eventId, "Cena", null, "Madrid", LAT, null, List.of(a), a))
                 .extracting("field")
                 .isEqualTo("lat");
     }
 
     @Test
     void updateChangesOnlyWhatComes() {
-        Post post = Post.create(author, eventId, "Cena", "Madrid", LAT, LON, List.of(a, b), a);
+        Post post = Post.create(author, eventId, "Cena", null, "Madrid", LAT, LON, List.of(a, b), a);
 
-        post.update("Cena de Navidad", null, null, null, null, b);
+        post.update("Cena de Navidad", null, null, null, null, null, b);
 
         assertThat(post.getTitle()).isEqualTo("Cena de Navidad");
         assertThat(post.getPlaceName()).isEqualTo("Madrid");
@@ -74,23 +74,23 @@ class PostTest {
 
     @Test
     void newPhotosWithoutTheOldCoverNeedANewCover() {
-        Post post = Post.create(author, eventId, "Cena", "Madrid", LAT, LON, List.of(a, b), a);
+        Post post = Post.create(author, eventId, "Cena", null, "Madrid", LAT, LON, List.of(a, b), a);
 
-        assertThatThrownBy(() -> post.update(null, null, null, null, List.of(b), null))
+        assertThatThrownBy(() -> post.update(null, null, null, null, null, List.of(b), null))
                 .extracting("field")
                 .isEqualTo("coverPhotoId");
 
-        post.update(null, null, null, null, List.of(b), b);
+        post.update(null, null, null, null, null, List.of(b), b);
         assertThat(post.getPhotoIds()).containsExactly(b);
     }
 
     @Test
     void deletedCoverIsReplacedByTheFirstRemainingPhoto() {
         UUID c = UUID.randomUUID();
-        Post post = Post.create(author, eventId, "Cena", "Madrid", LAT, LON, List.of(a, b, c), a);
+        Post post = Post.create(author, eventId, "Cena", null, "Madrid", LAT, LON, List.of(a, b, c), a);
 
         post.retainPhotos(Set.of(b, c));
-        post.update(null, null, null, null, List.of(b, c), null);
+        post.update(null, null, null, null, null, List.of(b, c), null);
 
         assertThat(post.getPhotoIds()).containsExactly(b, c);
         assertThat(post.getCoverPhotoId()).isEqualTo(b);
@@ -98,29 +98,60 @@ class PostTest {
 
     @Test
     void deletedPhotoCannotBeChosenAsCover() {
-        Post post = Post.create(author, eventId, "Cena", "Madrid", LAT, LON, List.of(a, b), a);
+        Post post = Post.create(author, eventId, "Cena", null, "Madrid", LAT, LON, List.of(a, b), a);
 
         post.retainPhotos(Set.of(a));
 
-        assertThatThrownBy(() -> post.update(null, null, null, null, null, b))
+        assertThatThrownBy(() -> post.update(null, null, null, null, null, null, b))
                 .extracting("field")
                 .isEqualTo("coverPhotoId");
     }
 
     @Test
     void withAllPhotosDeletedNewPhotosAreRequired() {
-        Post post = Post.create(author, eventId, "Cena", "Madrid", LAT, LON, List.of(a), a);
+        Post post = Post.create(author, eventId, "Cena", null, "Madrid", LAT, LON, List.of(a), a);
 
         post.retainPhotos(Set.of());
 
-        assertThatThrownBy(() -> post.update("Otra", null, null, null, null, null))
+        assertThatThrownBy(() -> post.update("Otra", null, null, null, null, null, null))
                 .extracting("field")
                 .isEqualTo("photoIds");
     }
 
     @Test
+    void descriptionIsOptionalAndKeepsItsLineBreaks() {
+        assertThat(withDescription("  Qué noche\n\n#amigos  ").getDescription()).isEqualTo("Qué noche\n\n#amigos");
+        assertThat(withDescription("   ").getDescription()).isNull();
+        assertThat(withDescription(null).getDescription()).isNull();
+    }
+
+    @Test
+    void descriptionHasALimit() {
+        assertThat(withDescription("x".repeat(Post.MAX_DESCRIPTION_LENGTH)).getDescription()).hasSize(2200);
+        assertThatThrownBy(() -> withDescription("x".repeat(Post.MAX_DESCRIPTION_LENGTH + 1)))
+                .isInstanceOf(InvalidPostDataException.class)
+                .extracting("field")
+                .isEqualTo("description");
+    }
+
+    @Test
+    void updateKeepsTheDescriptionUnlessItComesAndEmptyRemovesIt() {
+        Post post = withDescription("Qué noche");
+
+        post.update(null, null, null, null, null, null, null);
+        assertThat(post.getDescription()).isEqualTo("Qué noche");
+
+        post.update(null, "", null, null, null, null, null);
+        assertThat(post.getDescription()).isNull();
+    }
+
+    private Post withDescription(String description) {
+        return Post.create(author, eventId, "Cena", description, "Madrid", LAT, LON, List.of(a), a);
+    }
+
+    @Test
     void onlyTheAuthorCanChangeIt() {
-        Post post = Post.create(author, eventId, "Cena", "Madrid", LAT, LON, List.of(a), a);
+        Post post = Post.create(author, eventId, "Cena", null, "Madrid", LAT, LON, List.of(a), a);
 
         post.checkAuthor(author);
         assertThatThrownBy(() -> post.checkAuthor(UUID.randomUUID())).isInstanceOf(NotPostAuthorException.class);
@@ -128,7 +159,7 @@ class PostTest {
 
     private void assertPhotosRejected(List<UUID> photoIds) {
         UUID cover = photoIds.isEmpty() ? a : photoIds.getFirst();
-        assertThatThrownBy(() -> Post.create(author, eventId, "Cena", "Madrid", LAT, LON, photoIds, cover))
+        assertThatThrownBy(() -> Post.create(author, eventId, "Cena", null, "Madrid", LAT, LON, photoIds, cover))
                 .isInstanceOf(InvalidPostDataException.class)
                 .extracting("field")
                 .isEqualTo("photoIds");

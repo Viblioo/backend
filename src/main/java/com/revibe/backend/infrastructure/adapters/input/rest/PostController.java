@@ -58,12 +58,13 @@ public class PostController {
     CreatePostRequest request,
             @Parameter(hidden = true) @AuthenticationPrincipal
             UUID userId) {
-        var post = createPostUseCase.create(new CreatePostCommand(userId, request.eventId(), request.title(),
-                request.placeName(), request.lat(), request.lon(), request.photoIds(), request.coverPhotoId()));
+        var post = createPostUseCase
+                .create(new CreatePostCommand(userId, request.eventId(), request.title(), request.description(),
+                        request.placeName(), request.lat(), request.lon(), request.photoIds(), request.coverPhotoId()));
         return ResponseEntity.status(HttpStatus.CREATED).body(PostResponse.from(post));
     }
 
-    @Operation(summary = "Editar publicación", description = "Cambia solo los campos que vienen. photoIds sustituye todas las fotos y su orden. Solo el autor.")
+    @Operation(summary = "Editar publicación", description = "Cambia solo los campos que vienen; una descripción vacía la quita. photoIds sustituye todas las fotos y su orden. Solo el autor.")
     @ApiResponse(responseCode = "200", description = "Publicación actualizada")
     @ApiResponse(responseCode = "400", description = "Datos no válidos, fotos de otro plan o borradas, o portada que no está entre las fotos", content = @Content(mediaType = "application/problem+json"))
     @ApiResponse(responseCode = "401", description = "Sin token o token no válido")
@@ -75,8 +76,9 @@ public class PostController {
     UpdatePostRequest request,
             @Parameter(hidden = true) @AuthenticationPrincipal
             UUID userId) {
-        var post = updatePostUseCase.update(new UpdatePostCommand(postId, userId, request.title(),
-                request.placeName(), request.lat(), request.lon(), request.photoIds(), request.coverPhotoId()));
+        var post = updatePostUseCase
+                .update(new UpdatePostCommand(postId, userId, request.title(), request.description(),
+                        request.placeName(), request.lat(), request.lon(), request.photoIds(), request.coverPhotoId()));
         return ResponseEntity.ok(PostResponse.from(post));
     }
 

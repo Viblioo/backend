@@ -32,7 +32,8 @@ public class UpdatePostService implements UpdatePostUseCase {
         // puede elegir de portada una foto borrada, aunque no vengan photoIds
         post.retainPhotos(postPhotos.visibleIds(post.getPhotoIds()));
 
-        post.update(command.title(), command.placeName(), command.lat(), command.lon(), command.photoIds(),
+        post.update(command.title(), command.description(), command.placeName(), command.lat(), command.lon(),
+                command.photoIds(),
                 command.coverPhotoId());
         if (command.photoIds() != null) {
             // Elegir fotos del álbum sigue siendo cosa de participantes: si ya no lo es, no puede añadir otras

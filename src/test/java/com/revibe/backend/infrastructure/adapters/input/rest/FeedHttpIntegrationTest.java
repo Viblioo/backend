@@ -134,6 +134,58 @@ class FeedHttpIntegrationTest extends IntegrationTest {
         mvc.perform(get("/api/v1/feed")).andExpect(status().isUnauthorized());
     }
 
+    @Test
+    void postsOfAUserNewestFirstWithCursor() throws Exception {
+        UUID oldest = post(stranger, "3 minutes");
+        post(me, "2 minutes"); // de otra persona: no sale
+        UUID middle = post(stranger, "1 minute");
+        UUID newest = post(stranger, "0 minutes");
+        String url = "/api/v1/users/" + stranger.id() + "/posts";
+
+        // Cuenta pública: se ve sin seguirla
+        String cursor = JSON.readTree(call(me, get(url).param("limit", "2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.posts.length()").value(2))
+                .andExpect(jsonPath("$.posts[0].id").value(newest.toString()))
+                .andExpect(jsonPath("$.posts[0].author.id").value(stranger.id().toString()))
+                .andExpect(jsonPath("$.posts[0].cover.url").isNotEmpty())
+                .andExpect(jsonPath("$.posts[1].id").value(middle.toString()))
+                .andReturn()
+                .getResponse()
+                .getContentAsString()).get("nextCursor").asString();
+        call(me, get(url).param("limit", "2").param("cursor", cursor))
+                .andExpect(jsonPath("$.posts.length()").value(1))
+                .andExpect(jsonPath("$.posts[0].id").value(oldest.toString()))
+                .andExpect(jsonPath("$.nextCursor").doesNotExist());
+
+        call(me, get(url).param("cursor", "no-es-un-cursor")).andExpect(status().isBadRequest());
+        mvc.perform(get(url)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void postsOfAUserFollowTheProfileRules() throws Exception {
+        UUID visible = post(followed, "1 minute");
+        UUID emptied = post(followed, "0 minutes");
+        jdbc.update(
+                "UPDATE photo SET status = 'deleted' WHERE id IN (SELECT photo_id FROM post_photo WHERE post_id = ?)",
+                emptied);
+        jdbc.update("UPDATE users SET is_private = true WHERE id = ?", followed.id());
+        String url = "/api/v1/users/" + followed.id() + "/posts";
+
+        // Privada: la ven quien la sigue y su dueño, y no sale la que se quedó sin fotos
+        for (TestUser allowed : List.of(me, followed)) {
+            call(allowed, get(url))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.posts.length()").value(1))
+                    .andExpect(jsonPath("$.posts[0].id").value(visible.toString()));
+        }
+        call(stranger, get(url)).andExpect(status().isForbidden());
+
+        jdbc.update("INSERT INTO user_block (blocker_id, blocked_id) VALUES (?, ?)", followed.id(), me.id());
+        call(me, get(url)).andExpect(status().isNotFound());
+        call(me, get("/api/v1/users/{id}/posts", UUID.randomUUID())).andExpect(status().isNotFound());
+    }
+
     /** Una publicación con una foto nueva del plan, creada hace {@code ago} (intervalo de PostgreSQL). */
     private UUID post(TestUser author, String ago) {
         UUID photoId = jdbc.queryForObject(
