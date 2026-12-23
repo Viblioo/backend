@@ -18,4 +18,7 @@ public interface EventDiscoveryQueryPort {
      */
     List<SuggestedEvent> findRecommended(UUID viewerId, Instant now, @Nullable
     GeoArea area, int limit);
+
+    /** Los que empiezan antes de {@code until} y a los que va algún amigo, por fecha de inicio. */
+    List<SuggestedEvent> findWithFriends(UUID viewerId, Instant now, Instant until, int limit);
 }

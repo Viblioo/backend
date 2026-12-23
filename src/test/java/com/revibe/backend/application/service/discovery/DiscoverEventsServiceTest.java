@@ -22,6 +22,7 @@ import com.revibe.backend.domain.model.Event;
 import com.revibe.backend.domain.model.EventStatus;
 import com.revibe.backend.domain.model.EventVisibility;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -83,6 +84,13 @@ class DiscoverEventsServiceTest {
 
         service.recommend(query(40.4, -3.7, null, 1000));
         verify(discovery).findRecommended(me, NOW, new GeoArea(40.4, -3.7, 25), 50);
+    }
+
+    @Test
+    void friendsPlansAreThoseOfTheNextWeek() {
+        service.friendsPlans(me, 5);
+
+        verify(discovery).findWithFriends(me, NOW, NOW.plus(Duration.ofDays(7)), 5);
     }
 
     @Test

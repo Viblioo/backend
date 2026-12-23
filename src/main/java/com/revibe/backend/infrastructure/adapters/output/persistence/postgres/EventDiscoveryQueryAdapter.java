@@ -87,6 +87,13 @@ public class EventDiscoveryQueryAdapter implements EventDiscoveryQueryPort {
              LIMIT :limit
             """;
 
+    private static final String WITH_FRIENDS = JOINABLE + """
+               AND friends_going > 0
+               AND starts_at < :until
+             ORDER BY starts_at, id
+             LIMIT :limit
+            """;
+
     private final JdbcClient jdbc;
 
     @Override
@@ -94,6 +101,15 @@ public class EventDiscoveryQueryAdapter implements EventDiscoveryQueryPort {
     GeoArea area, int limit) {
         return joinable(RECOMMENDED, viewerId, now, area)
                 .param("radius", area == null ? null : area.radiusKm())
+                .param("limit", limit)
+                .query(EventDiscoveryQueryAdapter::map)
+                .list();
+    }
+
+    @Override
+    public List<SuggestedEvent> findWithFriends(UUID viewerId, Instant now, Instant until, int limit) {
+        return joinable(WITH_FRIENDS, viewerId, now, null)
+                .param("until", OffsetDateTime.ofInstant(until, ZoneOffset.UTC))
                 .param("limit", limit)
                 .query(EventDiscoveryQueryAdapter::map)
                 .list();

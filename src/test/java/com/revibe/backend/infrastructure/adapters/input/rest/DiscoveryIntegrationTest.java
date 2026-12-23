@@ -184,6 +184,32 @@ class DiscoveryIntegrationTest extends IntegrationTest {
     }
 
     @Test
+    void friendsPlansOfThisWeekByDate() throws Exception {
+        UUID friend = data.user();
+        data.befriend(me, friend);
+        UUID host = data.user();
+        UUID onlyFollowed = data.user();
+        data.follow(me, onlyFollowed);
+        UUID later = data.event(host, "public", "6 days", friend);
+        UUID sooner = data.event(friend, "friends", "2 hours");
+        data.event(host, "public", "1 day"); // no va nadie
+        data.event(onlyFollowed, "public", "1 day"); // le sigo, pero no es amigo
+        data.event(friend, "public", "8 days");
+        data.event(friend, "public", "-10 minutes"); // ya ha empezado
+        data.event(friend, "private", "1 day");
+        data.event(host, "friends", "1 day", friend); // solo amigos del organizador
+        data.event(friend, "public", "1 day", me);
+        UUID blocked = data.user();
+        data.block(me, blocked);
+        data.event(blocked, "public", "1 day", friend);
+
+        String json = discover(me, "friends-plans");
+
+        assertThat(strings(json, "$[*].event.id")).containsExactly(sooner.toString(), later.toString());
+        assertThat(strings(json, "$[*].friendsGoing[*].id")).containsExactly(friend.toString(), friend.toString());
+    }
+
+    @Test
     void rejectsAWrongArea() throws Exception {
         for (String query : List.of("lat=40", "lon=3", "lat=91&lon=0", "lat=0&lon=181", "lat=NaN&lon=0",
                 "lat=0&lon=0&radiusKm=0", "lat=0&lon=0&radiusKm=501")) {

@@ -67,4 +67,18 @@ public class DiscoveryController {
                 .map(SuggestedEventResponse::from)
                 .toList();
     }
+
+    @Operation(summary = "Planes de tus amigos", description = "Planes de los próximos 7 días a los que va algún amigo "
+            + "(también los que organiza) y a los que te puedes unir, por fecha de inicio. No salen los que ya han "
+            + "empezado, porque no te puedes unir, ni aquellos con los que ya tienes relación.")
+    @ApiResponse(responseCode = "200", description = "Los planes (puede ser una lista vacía)")
+    @ApiResponse(responseCode = "401", description = "Sin token o token no válido")
+    @GetMapping("/friends-plans")
+    public List<SuggestedEventResponse> friendsPlans(
+            @Parameter(description = "Cuántos, de 1 a 50 (20 por defecto)") @RequestParam(required = false)
+            Integer limit,
+            @Parameter(hidden = true) @AuthenticationPrincipal
+            UUID me) {
+        return discoverEvents.friendsPlans(me, limit).stream().map(SuggestedEventResponse::from).toList();
+    }
 }

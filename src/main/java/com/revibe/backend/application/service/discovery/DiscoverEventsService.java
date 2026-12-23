@@ -39,6 +39,14 @@ public class DiscoverEventsService implements DiscoverEventsUseCase {
                 resolveLimit(query.limit())));
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public List<SuggestedEventView> friendsPlans(UUID viewerId, @Nullable
+    Integer limit) {
+        Instant now = Instant.now(clock);
+        return toViews(discovery.findWithFriends(viewerId, now, now.plus(FRIENDS_PLANS_WINDOW), resolveLimit(limit)));
+    }
+
     private static int resolveLimit(@Nullable
     Integer limit) {
         return limit == null ? DEFAULT_LIMIT : Math.clamp(limit, 1, MAX_LIMIT);
