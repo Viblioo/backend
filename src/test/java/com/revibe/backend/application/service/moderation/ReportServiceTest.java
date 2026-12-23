@@ -156,7 +156,7 @@ class ReportServiceTest {
     void aPostCommentNeedsThePostAndAnAuthorWithoutBlocks() {
         UUID postId = UUID.randomUUID();
         when(postComments.findById(target))
-                .thenReturn(Optional.of(new PostComment(target, postId, author, "hola", NOW)));
+                .thenReturn(Optional.of(new PostComment(target, postId, author, null, "hola", NOW)));
         givenPost(postId, UUID.randomUUID());
         givenUser(author, false);
         report(ReportTargetType.POST_COMMENT, target);
@@ -171,7 +171,7 @@ class ReportServiceTest {
 
     private void givenPost(UUID postId, UUID authorId) {
         UUID photo = UUID.randomUUID();
-        when(postAccess.requireVisible(postId, me)).thenReturn(new Post(postId, authorId, event, "Cena", "Madrid",
+        when(postAccess.requireVisible(postId, me)).thenReturn(new Post(postId, authorId, event, "Cena", null, "Madrid",
                 BigDecimal.ONE, BigDecimal.ONE, List.of(photo), photo, NOW, NOW));
     }
 

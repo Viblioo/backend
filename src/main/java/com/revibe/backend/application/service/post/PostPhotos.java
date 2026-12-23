@@ -114,7 +114,8 @@ public class PostPhotos {
                 .filter(photo -> photo.id().equals(post.getCoverPhotoId()))
                 .findFirst()
                 .orElse(photos.isEmpty() ? null : photos.getFirst());
-        return new PostView(post.getId(), author, post.getEventId(), post.getTitle(), post.getPlaceName(),
+        return new PostView(post.getId(), author, post.getEventId(), post.getTitle(), post.getDescription(),
+                post.getPlaceName(),
                 post.getLat(), post.getLon(), cover, photos, stats.likeCount(), stats.commentCount(),
                 stats.likedByMe(), post.getCreatedAt(), post.getUpdatedAt());
     }

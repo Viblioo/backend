@@ -22,7 +22,7 @@ import org.springframework.stereotype.Component;
 public class PostPersistenceAdapter implements PostRepositoryPort {
 
     private static final String COLUMNS = """
-            id, author_id, event_id, title, place_name, lat, lon, cover_photo_id, created_at, updated_at""";
+            id, author_id, event_id, title, description, place_name, lat, lon, cover_photo_id, created_at, updated_at""";
 
     private final JdbcClient jdbc;
 
@@ -35,13 +35,14 @@ public class PostPersistenceAdapter implements PostRepositoryPort {
 
     private UUID insert(Post post) {
         return jdbc.sql("""
-                INSERT INTO post (author_id, event_id, title, place_name, lat, lon, cover_photo_id)
-                VALUES (:authorId, :eventId, :title, :placeName, :lat, :lon, :coverPhotoId)
+                INSERT INTO post (author_id, event_id, title, description, place_name, lat, lon, cover_photo_id)
+                VALUES (:authorId, :eventId, :title, :description, :placeName, :lat, :lon, :coverPhotoId)
                 RETURNING id
                 """)
                 .param("authorId", post.getAuthorId())
                 .param("eventId", post.getEventId())
                 .param("title", post.getTitle())
+                .param("description", post.getDescription())
                 .param("placeName", post.getPlaceName())
                 .param("lat", post.getLat())
                 .param("lon", post.getLon())
@@ -53,12 +54,13 @@ public class PostPersistenceAdapter implements PostRepositoryPort {
     private UUID update(Post post) {
         jdbc.sql("""
                 UPDATE post
-                   SET title = :title, place_name = :placeName, lat = :lat, lon = :lon,
+                   SET title = :title, description = :description, place_name = :placeName, lat = :lat, lon = :lon,
                        cover_photo_id = :coverPhotoId
                  WHERE id = :id
                 """)
                 .param("id", post.getId())
                 .param("title", post.getTitle())
+                .param("description", post.getDescription())
                 .param("placeName", post.getPlaceName())
                 .param("lat", post.getLat())
                 .param("lon", post.getLon())
@@ -107,6 +109,7 @@ public class PostPersistenceAdapter implements PostRepositoryPort {
                 rs.getObject("author_id", UUID.class),
                 rs.getObject("event_id", UUID.class),
                 rs.getString("title"),
+                rs.getString("description"),
                 rs.getString("place_name"),
                 rs.getBigDecimal("lat"),
                 rs.getBigDecimal("lon"),
@@ -117,7 +120,8 @@ public class PostPersistenceAdapter implements PostRepositoryPort {
     }
 
     static Post withPhotoIds(Post post, List<UUID> photoIds) {
-        return new Post(post.getId(), post.getAuthorId(), post.getEventId(), post.getTitle(), post.getPlaceName(),
+        return new Post(post.getId(), post.getAuthorId(), post.getEventId(), post.getTitle(), post.getDescription(),
+                post.getPlaceName(),
                 post.getLat(), post.getLon(), photoIds, post.getCoverPhotoId(), post.getCreatedAt(),
                 post.getUpdatedAt());
     }

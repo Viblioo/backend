@@ -31,7 +31,8 @@ String details,
 
     /**
      * @param text
-     *            bio, título y descripción del plan, título de la publicación o texto del comentario; null si no tiene
+     *            bio, título y descripción del plan, título y descripción de la publicación o texto del comentario;
+     *            null si no tiene
      * @param photoKeys
      *            avatar, portada del plan, la foto o todas las de la publicación
      * @param photosHidden

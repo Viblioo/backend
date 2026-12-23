@@ -37,7 +37,8 @@ public class CreatePostService implements CreatePostUseCase {
             throw new AlbumNotRevealedException();
         }
 
-        Post post = Post.create(command.userId(), event.getId(), command.title(), command.placeName(), command.lat(),
+        Post post = Post.create(command.userId(), event.getId(), command.title(), command.description(),
+                command.placeName(), command.lat(),
                 command.lon(), command.photoIds(), command.coverPhotoId());
         List<Photo> photos = postPhotos.requireFromAlbum(event.getId(), post.getPhotoIds());
 

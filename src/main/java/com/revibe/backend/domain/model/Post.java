@@ -11,10 +11,12 @@ import java.util.Objects;
 import java.util.UUID;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
+import org.springframework.lang.Nullable;
 
 /**
- * Una publicación (tabla post): fotos elegidas del álbum de un evento, una de ellas de portada, con título y lugar. Las
- * fotos son siempre de un único evento; que de verdad estén en su álbum lo comprueba el servicio, que es quien las lee.
+ * Una publicación (tabla post): fotos elegidas del álbum de un evento, una de ellas de portada, con título, lugar y una
+ * descripción opcional. Las fotos son siempre de un único evento; que de verdad estén en su álbum lo comprueba el
+ * servicio, que es quien las lee.
  */
 @Getter
 @AllArgsConstructor
@@ -22,6 +24,7 @@ public class Post {
 
     public static final int MAX_PHOTOS = 20;
     public static final int MAX_TITLE_LENGTH = 100; // post.title es VARCHAR(100)
+    public static final int MAX_DESCRIPTION_LENGTH = 2200; // post.description es VARCHAR(2200)
     public static final int MAX_PLACE_LENGTH = 150; // post.place_name es VARCHAR(150)
 
     private static final BigDecimal MAX_LAT = BigDecimal.valueOf(90);
@@ -31,6 +34,8 @@ public class Post {
     private UUID authorId;
     private UUID eventId;
     private String title;
+    @Nullable
+    private String description;
     private String placeName;
     private BigDecimal lat;
     private BigDecimal lon;
@@ -39,9 +44,10 @@ public class Post {
     private Instant createdAt; // null hasta guardar
     private Instant updatedAt;
 
-    public static Post create(UUID authorId, UUID eventId, String title, String placeName, BigDecimal lat,
-            BigDecimal lon, List<UUID> photoIds, UUID coverPhotoId) {
-        var post = new Post(null, authorId, eventId, cleanTitle(title), cleanPlace(placeName), null, null,
+    public static Post create(UUID authorId, UUID eventId, String title, @Nullable
+    String description, String placeName, BigDecimal lat, BigDecimal lon, List<UUID> photoIds, UUID coverPhotoId) {
+        var post = new Post(null, authorId, eventId, cleanTitle(title), cleanDescription(description),
+                cleanPlace(placeName), null, null,
                 checkPhotos(photoIds), null, null, null);
         post.setLocation(lat, lon);
         post.setCover(coverPhotoId);
@@ -49,12 +55,17 @@ public class Post {
     }
 
     /**
-     * Cambia lo que no viene a null. lat y lon van juntos. Si cambian las fotos, la portada tiene que seguir en ellas.
+     * Cambia lo que no viene a null. Una descripción vacía la quita. lat y lon van juntos. Si cambian las fotos, la
+     * portada tiene que seguir en ellas.
      */
-    public void update(String title, String placeName, BigDecimal lat, BigDecimal lon, List<UUID> photoIds,
+    public void update(String title, @Nullable
+    String description, String placeName, BigDecimal lat, BigDecimal lon, List<UUID> photoIds,
             UUID coverPhotoId) {
         if (title != null) {
             this.title = cleanTitle(title);
+        }
+        if (description != null) {
+            this.description = cleanDescription(description);
         }
         if (placeName != null) {
             this.placeName = cleanPlace(placeName);
@@ -110,6 +121,17 @@ public class Post {
 
     private static String cleanTitle(String title) {
         return cleanText(title, "title", "El título", MAX_TITLE_LENGTH);
+    }
+
+    /** Conserva los saltos de línea de dentro. Vacía es lo mismo que no tener. */
+    private static @Nullable String cleanDescription(@Nullable
+    String description) {
+        String stripped = description == null ? "" : description.strip();
+        if (stripped.length() > MAX_DESCRIPTION_LENGTH) {
+            throw new InvalidPostDataException("description",
+                    "La descripción admite como mucho " + MAX_DESCRIPTION_LENGTH + " caracteres");
+        }
+        return stripped.isEmpty() ? null : stripped;
     }
 
     private static String cleanPlace(String placeName) {

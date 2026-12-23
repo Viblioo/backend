@@ -17,6 +17,9 @@ public record UpdatePostRequest(
         @Size(max = 100)
         String title,
 
+        @Schema(description = "Vacía (\"\") quita la descripción") @Size(max = 2200)
+        String description,
+
         @Size(max = 150)
         String placeName,
 

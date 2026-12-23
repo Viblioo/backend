@@ -16,7 +16,7 @@ public record NotificationListResponse(List<Item> items,
 
     public record Item(UUID id,
             @Schema(description = "follow, follow_request, follow_accepted, event_invite, event_join_request, "
-                    + "event_join_accepted, photo_like, photo_comment, mention, photo_tag o album_revealed")
+                    + "event_join_accepted, photo_like, photo_comment, post_comment, comment_reply, mention, photo_tag o album_revealed")
             String type,
             @Schema(description = "La última persona que lo ha hecho; null si no es de nadie (album_revealed)")
             Actor actor,
@@ -25,7 +25,7 @@ public record NotificationListResponse(List<Item> items,
             @Schema(description = "user, event, photo, comment o post")
             String entityType,
             UUID entityId,
-            @Schema(description = "Datos extra según el tipo: eventTitle, eventId, requestId", example = "{\"eventTitle\": \"Rooftop\"}")
+            @Schema(description = "Datos extra según el tipo: eventTitle, eventId, requestId, postId, threadId", example = "{\"eventTitle\": \"Rooftop\"}")
             Map<String, String> data,
             boolean read,
             Instant createdAt) {

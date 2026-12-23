@@ -5,7 +5,7 @@ import java.util.List;
 import org.springframework.lang.Nullable;
 
 /**
- * Una página de la feed.
+ * Una página de publicaciones (la feed o las de un usuario).
  *
  * @param nextCursor
  *            null si no hay más

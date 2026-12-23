@@ -20,4 +20,7 @@ public interface UserQueryPort {
 
     /** Los usuarios ACTIVE de la lista, en una consulta. Lista vacía si {@code userIds} está vacía. */
     List<PublicUser> findActiveByIds(Collection<UUID> userIds);
+
+    /** Los usuarios ACTIVE con esos username, sin distinguir mayúsculas. Los que no existen no vienen. */
+    List<PublicUser> findActiveByUsernames(Collection<String> usernames);
 }

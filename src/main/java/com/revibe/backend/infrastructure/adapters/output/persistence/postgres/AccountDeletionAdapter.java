@@ -55,6 +55,7 @@ public class AccountDeletionAdapter implements AccountDeletionPort {
         // Sus publicaciones (con sus likes y comentarios, en cascada), y sus likes y comentarios en las de otros
         jdbc.sql("DELETE FROM post WHERE author_id = :u").param("u", userId).update();
         jdbc.sql("DELETE FROM post_like WHERE user_id = :u").param("u", userId).update();
+        jdbc.sql("DELETE FROM post_comment_like WHERE user_id = :u").param("u", userId).update();
         jdbc.sql("DELETE FROM post_comment WHERE author_id = :u").param("u", userId).update();
 
         // Relaciones sociales en los dos sentidos
