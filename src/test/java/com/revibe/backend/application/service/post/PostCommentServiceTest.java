@@ -44,7 +44,7 @@ class PostCommentServiceTest {
     private final UUID commenter = UUID.randomUUID();
     private final UUID me = UUID.randomUUID();
     private final UUID photo = UUID.randomUUID();
-    private final Post post = new Post(UUID.randomUUID(), postAuthor, UUID.randomUUID(), "Cena", "Madrid",
+    private final Post post = new Post(UUID.randomUUID(), postAuthor, UUID.randomUUID(), "Cena", null, "Madrid",
             BigDecimal.ONE, BigDecimal.ONE, List.of(photo), photo, NOW, NOW);
 
     @Mock

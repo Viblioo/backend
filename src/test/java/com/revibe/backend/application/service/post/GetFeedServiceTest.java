@@ -134,7 +134,7 @@ class GetFeedServiceTest {
     }
 
     private static Post post(UUID author, Instant createdAt, Photo cover) {
-        return new Post(UUID.randomUUID(), author, UUID.randomUUID(), "Cena", "Madrid",
+        return new Post(UUID.randomUUID(), author, UUID.randomUUID(), "Cena", null, "Madrid",
                 new BigDecimal("40.416775"), new BigDecimal("-3.703790"), List.of(cover.getId()), cover.getId(),
                 createdAt, createdAt);
     }

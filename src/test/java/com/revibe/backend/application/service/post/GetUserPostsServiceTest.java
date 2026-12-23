@@ -126,7 +126,7 @@ class GetUserPostsServiceTest {
 
     private Post post(Instant createdAt) {
         UUID photo = UUID.randomUUID();
-        return new Post(UUID.randomUUID(), author, UUID.randomUUID(), "Cena", "Madrid", BigDecimal.ONE,
+        return new Post(UUID.randomUUID(), author, UUID.randomUUID(), "Cena", null, "Madrid", BigDecimal.ONE,
                 BigDecimal.ONE, List.of(photo), photo, createdAt, createdAt);
     }
 }

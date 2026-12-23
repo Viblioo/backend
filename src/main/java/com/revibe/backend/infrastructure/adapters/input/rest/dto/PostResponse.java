@@ -13,6 +13,8 @@ public record PostResponse(
         UserCardResponse author,
         UUID eventId,
         String title,
+        @Schema(description = "null si no tiene")
+        String description,
         String placeName,
         BigDecimal lat,
         BigDecimal lon,
@@ -30,6 +32,7 @@ public record PostResponse(
 
     public static PostResponse from(PostView view) {
         return new PostResponse(view.id(), UserCardResponse.from(view.author()), view.eventId(), view.title(),
+                view.description(),
                 view.placeName(), view.lat(), view.lon(), PostPhotoResponse.from(view.cover()),
                 view.photos().stream().map(PostPhotoResponse::from).toList(), view.likeCount(), view.commentCount(),
                 view.likedByMe(), view.createdAt(), view.updatedAt());

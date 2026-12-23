@@ -74,7 +74,7 @@ public class ReportPersistenceAdapter implements ReportRepositoryPort {
                       JOIN event e ON e.id = a.event_id
                      WHERE r.target_type = 'photo' AND ph.id = r.target_id AND ph.status = 'ready'
                     UNION ALL
-                    SELECT true, p.title,
+                    SELECT true, concat_ws(E'\\n', p.title, p.description),
                            ARRAY(SELECT x.storage_key
                                    FROM post_photo pp
                                    JOIN photo x ON x.id = pp.photo_id AND x.status = 'ready'

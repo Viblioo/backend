@@ -29,7 +29,7 @@ class PostAccessTest {
     private final UUID author = UUID.randomUUID();
     private final UUID viewer = UUID.randomUUID();
     private final UUID photo = UUID.randomUUID();
-    private final Post post = new Post(UUID.randomUUID(), author, UUID.randomUUID(), "Cena", "Madrid",
+    private final Post post = new Post(UUID.randomUUID(), author, UUID.randomUUID(), "Cena", null, "Madrid",
             BigDecimal.ONE, BigDecimal.ONE, List.of(photo), photo, Instant.EPOCH, Instant.EPOCH);
 
     @Mock

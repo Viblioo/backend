@@ -141,7 +141,7 @@ class CreatePostServiceTest {
     }
 
     private CreatePostCommand command(List<UUID> photoIds, UUID cover) {
-        return new CreatePostCommand(me, eventId, "Cena", "Madrid", LAT, LON, photoIds, cover);
+        return new CreatePostCommand(me, eventId, "Cena", null, "Madrid", LAT, LON, photoIds, cover);
     }
 
     private void givenAlbumWith(Photo... photos) {
@@ -171,6 +171,7 @@ class CreatePostServiceTest {
 
     private static Post saved(Post post) {
         return new Post(UUID.randomUUID(), post.getAuthorId(), post.getEventId(), post.getTitle(),
+                post.getDescription(),
                 post.getPlaceName(), post.getLat(), post.getLon(), post.getPhotoIds(), post.getCoverPhotoId(),
                 ENDS, ENDS);
     }

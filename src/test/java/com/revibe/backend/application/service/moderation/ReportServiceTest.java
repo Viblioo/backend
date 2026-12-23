@@ -171,7 +171,7 @@ class ReportServiceTest {
 
     private void givenPost(UUID postId, UUID authorId) {
         UUID photo = UUID.randomUUID();
-        when(postAccess.requireVisible(postId, me)).thenReturn(new Post(postId, authorId, event, "Cena", "Madrid",
+        when(postAccess.requireVisible(postId, me)).thenReturn(new Post(postId, authorId, event, "Cena", null, "Madrid",
                 BigDecimal.ONE, BigDecimal.ONE, List.of(photo), photo, NOW, NOW));
     }
 
