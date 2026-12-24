@@ -6,6 +6,8 @@ import com.revibe.backend.application.ports.output.social.SocialGraphPort;
 import com.revibe.backend.application.ports.output.user.PublicUser;
 import com.revibe.backend.application.ports.output.user.UserQueryPort;
 import com.revibe.backend.domain.exception.PostNotFoundException;
+import com.revibe.backend.domain.exception.PrivateProfileException;
+import com.revibe.backend.domain.exception.UserNotFoundException;
 import com.revibe.backend.domain.model.Post;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -32,6 +34,29 @@ public class PostAccess {
             throw new PostNotFoundException();
         }
         return post;
+    }
+
+    /** Si {@code viewerId} puede ver la publicación, con las mismas reglas que {@link #requireVisible}. */
+    boolean canView(Post post, UUID viewerId) {
+        return canView(post.getAuthorId(), viewerId);
+    }
+
+    /**
+     * Comprueba que {@code viewerId} puede ver las publicaciones de {@code authorId}, con las mismas reglas y errores
+     * que sus listas de seguidores: 404 si no existe, no está activo o hay un bloqueo, y 403 si es privada y no la
+     * sigue (que la cuenta existe ya se ve en su perfil).
+     */
+    public void requireAuthorVisible(UUID authorId, UUID viewerId) {
+        PublicUser author = userQuery.findActive(authorId).orElseThrow(UserNotFoundException::new);
+        if (authorId.equals(viewerId)) {
+            return;
+        }
+        if (socialGraph.isBlockedEitherWay(viewerId, authorId)) {
+            throw new UserNotFoundException();
+        }
+        if (author.isPrivate() && !followRepository.exists(viewerId, authorId)) {
+            throw new PrivateProfileException();
+        }
     }
 
     private boolean canView(UUID authorId, UUID viewerId) {

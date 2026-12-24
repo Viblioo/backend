@@ -16,15 +16,8 @@ import java.util.Locale;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
-import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.neo4j.driver.exceptions.ServiceUnavailableException;
-import org.neo4j.driver.exceptions.SessionExpiredException;
-import org.neo4j.driver.exceptions.TransientException;
-import org.springframework.dao.DataAccessResourceFailureException;
-import org.springframework.dao.RecoverableDataAccessException;
-import org.springframework.dao.TransientDataAccessException;
 import org.springframework.data.neo4j.core.Neo4jClient;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
@@ -173,7 +166,7 @@ public class GraphSyncAdapter implements GraphSyncPort {
             return 0;
         }
         List<String> ids = userIds.stream().map(UUID::toString).toList();
-        var summary = neo4j(() -> neo4j.query("UNWIND $ids AS id MERGE (:User {id: id})")
+        var summary = Neo4jAvailability.call(() -> neo4j.query("UNWIND $ids AS id MERGE (:User {id: id})")
                 .bind(ids)
                 .to("ids")
                 .run());
@@ -186,7 +179,7 @@ public class GraphSyncAdapter implements GraphSyncPort {
             return 0;
         }
         List<String> ids = eventIds.stream().map(UUID::toString).toList();
-        var summary = neo4j(() -> neo4j.query("UNWIND $ids AS id MERGE (:Event {id: id})")
+        var summary = Neo4jAvailability.call(() -> neo4j.query("UNWIND $ids AS id MERGE (:Event {id: id})")
                 .bind(ids)
                 .to("ids")
                 .run());
@@ -199,7 +192,8 @@ public class GraphSyncAdapter implements GraphSyncPort {
         if (payload.userId() == null) {
             throw new IllegalArgumentException("Payload sin userId en el evento " + event.getId());
         }
-        neo4j(() -> neo4j.query("MERGE (:User {id: $id})").bind(payload.userId().toString()).to("id").run());
+        Neo4jAvailability
+                .call(() -> neo4j.query("MERGE (:User {id: $id})").bind(payload.userId().toString()).to("id").run());
         return true;
     }
 
@@ -209,7 +203,7 @@ public class GraphSyncAdapter implements GraphSyncPort {
         if (payload.userId() == null) {
             throw new IllegalArgumentException("Payload sin userId en el evento " + event.getId());
         }
-        neo4j(() -> neo4j.query("MATCH (u:User {id: $id}) DETACH DELETE u")
+        Neo4jAvailability.call(() -> neo4j.query("MATCH (u:User {id: $id}) DETACH DELETE u")
                 .bind(payload.userId().toString())
                 .to("id")
                 .run());
@@ -234,7 +228,7 @@ public class GraphSyncAdapter implements GraphSyncPort {
         params.put("lon", toDouble(payload.lon()));
         params.put("categoryId", payload.categoryId() == null ? null : payload.categoryId().longValue());
 
-        neo4j(() -> neo4j.query(cypher).bindAll(params).run());
+        Neo4jAvailability.call(() -> neo4j.query(cypher).bindAll(params).run());
         return true;
     }
 
@@ -326,7 +320,7 @@ public class GraphSyncAdapter implements GraphSyncPort {
     }
 
     private void writeRelation(String cypher, UUID from, UUID to) {
-        neo4j(() -> neo4j.query(cypher)
+        Neo4jAvailability.call(() -> neo4j.query(cypher)
                 .bind(from.toString())
                 .to("from")
                 .bind(to.toString())
@@ -342,7 +336,7 @@ public class GraphSyncAdapter implements GraphSyncPort {
 
     private void writeParticipation(UUID eventId, UUID userId, boolean joined) {
         String cypher = joined ? PARTICIPANT_JOINED_CYPHER : PARTICIPANT_NOT_JOINED_CYPHER;
-        neo4j(() -> neo4j.query(cypher)
+        Neo4jAvailability.call(() -> neo4j.query(cypher)
                 .bind(eventId.toString())
                 .to("eventId")
                 .bind(userId.toString())
@@ -352,36 +346,6 @@ public class GraphSyncAdapter implements GraphSyncPort {
 
     private static Double toDouble(BigDecimal value) {
         return value == null ? null : value.doubleValue();
-    }
-
-    /** Ejecuta una operación en Neo4j traduciendo los fallos de disponibilidad. */
-    private <T> T neo4j(Supplier<T> operation) {
-        try {
-            return operation.get();
-        } catch (RuntimeException e) {
-            if (isUnavailable(e)) {
-                throw new GraphUnavailableException("Neo4j no disponible: " + e.getMessage(), e);
-            }
-            throw e;
-        }
-    }
-
-    /**
-     * Neo4jClient a veces devuelve la excepción del driver y a veces la traduce a una DataAccessException de Spring: se
-     * revisa toda la cadena de causas.
-     */
-    private static boolean isUnavailable(Throwable e) {
-        for (Throwable t = e; t != null; t = t.getCause()) {
-            if (t instanceof ServiceUnavailableException
-                    || t instanceof SessionExpiredException
-                    || t instanceof TransientException
-                    || t instanceof TransientDataAccessException
-                    || t instanceof RecoverableDataAccessException
-                    || t instanceof DataAccessResourceFailureException) {
-                return true;
-            }
-        }
-        return false;
     }
 
     /** {"userId": "..."}: lo escribe ActivateAccountService. */

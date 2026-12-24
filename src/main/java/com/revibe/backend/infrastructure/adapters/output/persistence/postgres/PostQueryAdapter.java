@@ -16,8 +16,8 @@ import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
- * La feed: una consulta para la página de post y otra para las fotos de todas ellas. Paginación keyset por (created_at,
- * id).
+ * La feed y las publicaciones de un usuario: una consulta para la página de post y otra para las fotos de todas ellas.
+ * Paginación keyset por (created_at, id).
  */
 @Component
 @RequiredArgsConstructor
@@ -38,6 +38,16 @@ public class PostQueryAdapter implements PostQueryPort {
                             WHERE pp.post_id = p.id AND ph.status = 'ready')
             """;
 
+    // Las de un autor; usa idx_post_author_created. Quién puede verlas lo decide PostAccess.
+    private static final String BY_AUTHOR = """
+            SELECT p.*
+              FROM post p
+             WHERE p.author_id = :author
+               AND EXISTS (SELECT 1 FROM post_photo pp JOIN photo ph ON ph.id = pp.photo_id
+                            WHERE pp.post_id = p.id AND ph.status = 'ready')
+            """;
+
+    private static final String AFTER = " AND (p.created_at, p.id) < (:afterAt, :afterId)";
     private static final String ORDER = " ORDER BY p.created_at DESC, p.id DESC LIMIT :limit";
 
     private final JdbcClient jdbc;
@@ -45,12 +55,23 @@ public class PostQueryAdapter implements PostQueryPort {
     @Override
     public List<Post> findFeed(UUID viewerId, @Nullable
     PostCursor after, int limit) {
+        return findPage(FEED, "viewer", viewerId, after, limit);
+    }
+
+    @Override
+    public List<Post> findByAuthor(UUID authorId, @Nullable
+    PostCursor after, int limit) {
+        return findPage(BY_AUTHOR, "author", authorId, after, limit);
+    }
+
+    private List<Post> findPage(String select, String userParam, UUID userId, @Nullable
+    PostCursor after, int limit) {
         var query = after == null
-                ? jdbc.sql(FEED + ORDER)
-                : jdbc.sql(FEED + " AND (p.created_at, p.id) < (:afterAt, :afterId)" + ORDER)
+                ? jdbc.sql(select + ORDER)
+                : jdbc.sql(select + AFTER + ORDER)
                         .param("afterAt", timestamp(after.createdAt()))
                         .param("afterId", after.id());
-        List<Post> posts = query.param("viewer", viewerId)
+        List<Post> posts = query.param(userParam, userId)
                 .param("limit", limit)
                 .query(PostPersistenceAdapter::mapWithoutPhotos)
                 .list();

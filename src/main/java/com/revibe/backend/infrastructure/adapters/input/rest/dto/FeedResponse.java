@@ -5,7 +5,7 @@ import com.revibe.backend.infrastructure.adapters.input.rest.PostCursorCodec;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 
-/** Una página de la feed. */
+/** Una página de publicaciones (la feed o las de un usuario). */
 public record FeedResponse(
         @Schema(description = "De la más reciente a la más antigua")
         List<PostResponse> posts,

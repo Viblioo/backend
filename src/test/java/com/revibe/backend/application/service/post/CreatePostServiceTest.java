@@ -96,6 +96,29 @@ class CreatePostServiceTest {
         assertThat(view.cover().id()).isEqualTo(first.getId());
         assertThat(view.cover().url()).isEqualTo("https://cdn/" + first.getStorageKey());
         assertThat(view.author().user().id()).isEqualTo(me);
+        assertThat(view.cover().mediaType()).isEqualTo(MediaType.PHOTO);
+        assertThat(view.cover().posterUrl()).isNull();
+    }
+
+    @Test
+    void videosArePublishedWithTheirPosterAndDuration() {
+        Photo photo = photo(albumId, PhotoStatus.READY);
+        Photo video = video(albumId);
+        givenAlbumWith(photo, video);
+        when(userQuery.findActive(me))
+                .thenReturn(Optional.of(new PublicUser(me, "ana", "Ana", null, null, null, false)));
+        when(fileStorage.getUrl(any()))
+                .thenAnswer(inv -> inv.getArgument(0) == null ? null : "https://cdn/" + inv.getArgument(0));
+        when(postRepository.save(any())).thenAnswer(inv -> saved(inv.getArgument(0)));
+
+        PostView view = service().create(command(List.of(video.getId(), photo.getId()), video.getId()));
+
+        assertThat(view.cover().id()).isEqualTo(video.getId());
+        assertThat(view.cover().mediaType()).isEqualTo(MediaType.VIDEO);
+        assertThat(view.cover().url()).isEqualTo("https://cdn/" + video.getStorageKey());
+        assertThat(view.cover().posterUrl()).isEqualTo("https://cdn/" + video.getPosterKey());
+        assertThat(view.cover().durationMs()).isEqualTo(12_000);
+        assertThat(view.photos()).extracting("mediaType").containsExactly(MediaType.VIDEO, MediaType.PHOTO);
     }
 
     @Test
@@ -141,7 +164,7 @@ class CreatePostServiceTest {
     }
 
     private CreatePostCommand command(List<UUID> photoIds, UUID cover) {
-        return new CreatePostCommand(me, eventId, "Cena", "Madrid", LAT, LON, photoIds, cover);
+        return new CreatePostCommand(me, eventId, "Cena", null, "Madrid", LAT, LON, photoIds, cover);
     }
 
     private void givenAlbumWith(Photo... photos) {
@@ -169,8 +192,16 @@ class CreatePostServiceTest {
                 null, null);
     }
 
+    private static Photo video(UUID albumId) {
+        UUID id = UUID.randomUUID();
+        return new Photo(id, albumId, UUID.randomUUID(), "events/e/photos/" + id + ".mp4", "video/mp4", 5_000_000,
+                720, 1280, "LEHV6nWB2yk8pyo0adR*.7kCMdnj", PhotoStatus.READY, 0, 0, STARTS, STARTS, MediaType.VIDEO,
+                12_000, "events/e/photos/" + id + "-poster.jpg", STARTS);
+    }
+
     private static Post saved(Post post) {
         return new Post(UUID.randomUUID(), post.getAuthorId(), post.getEventId(), post.getTitle(),
+                post.getDescription(),
                 post.getPlaceName(), post.getLat(), post.getLon(), post.getPhotoIds(), post.getCoverPhotoId(),
                 ENDS, ENDS);
     }

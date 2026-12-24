@@ -55,6 +55,7 @@ public class AccountDeletionAdapter implements AccountDeletionPort {
         // Sus publicaciones (con sus likes y comentarios, en cascada), y sus likes y comentarios en las de otros
         jdbc.sql("DELETE FROM post WHERE author_id = :u").param("u", userId).update();
         jdbc.sql("DELETE FROM post_like WHERE user_id = :u").param("u", userId).update();
+        jdbc.sql("DELETE FROM post_comment_like WHERE user_id = :u").param("u", userId).update();
         jdbc.sql("DELETE FROM post_comment WHERE author_id = :u").param("u", userId).update();
 
         // Relaciones sociales en los dos sentidos
@@ -68,6 +69,11 @@ public class AccountDeletionAdapter implements AccountDeletionPort {
         jdbc.sql("DELETE FROM user_devices WHERE user_id = :u").param("u", userId).update();
         jdbc.sql("DELETE FROM user_settings WHERE user_id = :u").param("u", userId).update();
         jdbc.sql("DELETE FROM event_interest WHERE user_id = :u").param("u", userId).update();
+        // Sus "No me interesa" y los que otros le han puesto
+        jdbc.sql("""
+                DELETE FROM discovery_dismissal
+                 WHERE user_id = :u OR (target_type = 'user' AND target_id = :u)
+                """).param("u", userId).update();
         // Las suyas y las que generó en otros ("X te ha seguido"): no deben seguir enseñando a alguien que ya no está
         jdbc.sql("DELETE FROM notification WHERE to_user_id = :u OR from_user_id = :u").param("u", userId).update();
 

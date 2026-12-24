@@ -79,7 +79,7 @@ public class AuthController {
         this.activationErrorUrl = activationErrorUrl;
     }
 
-    @Operation(summary = "Registrar usuario", description = "Crea el usuario en estado PENDING y le envía el email de activación.")
+    @Operation(summary = "Registrar usuario", description = "Crea el usuario en estado PENDING y le envía el email de activación. Hay que tener al menos 16 años.")
     @ApiResponse(responseCode = "201", description = "Usuario creado")
     @ApiResponse(responseCode = "400", description = "Datos no válidos", content = @Content(mediaType = "application/problem+json"))
     @ApiResponse(responseCode = "409", description = "Username o email ya registrado", content = @Content(mediaType = "application/problem+json"))

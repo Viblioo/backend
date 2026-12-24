@@ -114,7 +114,8 @@ public class PostPhotos {
                 .filter(photo -> photo.id().equals(post.getCoverPhotoId()))
                 .findFirst()
                 .orElse(photos.isEmpty() ? null : photos.getFirst());
-        return new PostView(post.getId(), author, post.getEventId(), post.getTitle(), post.getPlaceName(),
+        return new PostView(post.getId(), author, post.getEventId(), post.getTitle(), post.getDescription(),
+                post.getPlaceName(),
                 post.getLat(), post.getLon(), cover, photos, stats.likeCount(), stats.commentCount(),
                 stats.likedByMe(), post.getCreatedAt(), post.getUpdatedAt());
     }
@@ -124,8 +125,9 @@ public class PostPhotos {
     }
 
     private PostPhotoView toPhotoView(Photo photo) {
-        return new PostPhotoView(photo.getId(), photo.getWidth(), photo.getHeight(), photo.getBlurHash(),
-                fileStorage.getUrl(photo.getStorageKey()));
+        return new PostPhotoView(photo.getId(), photo.getMediaType(), photo.getWidth(), photo.getHeight(),
+                photo.getBlurHash(), fileStorage.getUrl(photo.getStorageKey()), photo.getDurationMs(),
+                fileStorage.getUrl(photo.getPosterKey()));
     }
 
     private static InvalidPostDataException notInAlbum() {

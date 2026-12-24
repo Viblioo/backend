@@ -78,10 +78,13 @@ class PostHttpIntegrationTest extends IntegrationTest {
                 .andExpect(jsonPath("$.author.id").value(friend.id().toString()))
                 .andExpect(jsonPath("$.eventId").value(eventId.toString()))
                 .andExpect(jsonPath("$.title").value("Cena"))
+                .andExpect(jsonPath("$.description").value("Qué noche 🎉"))
                 .andExpect(jsonPath("$.photos.length()").value(2))
                 .andExpect(jsonPath("$.photos[0].id").value(b.toString()))
                 .andExpect(jsonPath("$.cover.id").value(a.toString()))
                 .andExpect(jsonPath("$.cover.url").isNotEmpty())
+                .andExpect(jsonPath("$.cover.mediaType").value("photo"))
+                .andExpect(jsonPath("$.cover.posterUrl").doesNotExist())
                 .andReturn()
                 .getResponse()
                 .getContentAsString()).get("id").asString();
@@ -96,12 +99,19 @@ class PostHttpIntegrationTest extends IntegrationTest {
                         + c + "\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.title").value("Cena de Navidad"))
+                .andExpect(jsonPath("$.description").value("Qué noche 🎉"))
                 .andExpect(jsonPath("$.placeName").value("Madrid"))
                 .andExpect(jsonPath("$.photos[0].id").value(c.toString()))
                 .andExpect(jsonPath("$.photos[1].id").value(b.toString()))
                 .andExpect(jsonPath("$.cover.id").value(c.toString()));
         assertThat(jdbc.queryForList("SELECT photo_id FROM post_photo WHERE post_id = ?::uuid ORDER BY position",
                 UUID.class, postId)).containsExactly(c, b);
+
+        call(friend, patch("/api/v1/posts/{id}", postId).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"description\":\"\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("Cena de Navidad"))
+                .andExpect(jsonPath("$.description").doesNotExist());
 
         call(owner, delete("/api/v1/posts/{id}", postId)).andExpect(status().isForbidden());
         call(friend, delete("/api/v1/posts/{id}", postId)).andExpect(status().isNoContent());
@@ -142,9 +152,10 @@ class PostHttpIntegrationTest extends IntegrationTest {
     private static String createBody(UUID eventId, List<UUID> photoIds, UUID cover) {
         String ids = String.join(",", photoIds.stream().map(id -> "\"" + id + "\"").toList());
         return """
-                {"eventId":"%s","title":"Cena","placeName":"Madrid","lat":40.416775,"lon":-3.70379,
+                {"eventId":"%s","title":"Cena","description":"Qué noche 🎉","placeName":"Madrid","lat":40.416775,"lon":-3.70379,
                  "photoIds":[%s],"coverPhotoId":"%s"}
-                """.formatted(eventId, ids, cover);
+                """
+                .formatted(eventId, ids, cover);
     }
 
     /** Un plan ya terminado (álbum revelado) con sus participantes aceptados; el primero es el organizador. */

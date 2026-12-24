@@ -15,4 +15,11 @@ public interface PostQueryPort {
      */
     List<Post> findFeed(UUID viewerId, @Nullable
     PostCursor after, int limit);
+
+    /**
+     * Las publicaciones de {@code authorId}, en el mismo orden y con el mismo cursor que la feed. Solo las que tienen
+     * alguna foto en el álbum. No comprueba quién mira: eso lo hace antes el servicio.
+     */
+    List<Post> findByAuthor(UUID authorId, @Nullable
+    PostCursor after, int limit);
 }

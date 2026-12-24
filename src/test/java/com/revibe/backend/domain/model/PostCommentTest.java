@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.revibe.backend.domain.exception.CommentDeleteNotAllowedException;
 import com.revibe.backend.domain.exception.InvalidPostDataException;
+import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -28,6 +29,22 @@ class PostCommentTest {
         assertThatThrownBy(() -> PostComment.create(postId, commenter, "x".repeat(PostComment.MAX_BODY_LENGTH + 1)))
                 .extracting("field")
                 .isEqualTo("body");
+    }
+
+    @Test
+    void repliesHangFromTheCommentThatOpensTheThread() {
+        PostComment root = new PostComment(UUID.randomUUID(), postId, commenter, null, "Hola", Instant.now());
+        PostComment reply = root.reply(postAuthor, " ¿Qué tal? ");
+        PostComment savedReply = new PostComment(UUID.randomUUID(), postId, postAuthor, reply.getParentId(), "x",
+                Instant.now());
+
+        assertThat(root.isReply()).isFalse();
+        assertThat(reply.getParentId()).isEqualTo(root.getId());
+        assertThat(reply.getPostId()).isEqualTo(postId);
+        assertThat(reply.getAuthorId()).isEqualTo(postAuthor);
+        assertThat(reply.getBody()).isEqualTo("¿Qué tal?");
+        assertThat(savedReply.reply(commenter, "Bien").getParentId()).isEqualTo(root.getId());
+        assertThatThrownBy(() -> root.reply(postAuthor, " ")).isInstanceOf(InvalidPostDataException.class);
     }
 
     @Test
